@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.omnilertlab/compliance-api",
+  "title": "OmniLertLab Compliance",
+  "description": "Sanctions screening, EU VAT validation and IBAN verification for fintech onboarding.",
+  "version": "1.2.0",
+  "repository": {
+    "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
+    "subpath": "compliance-api"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://omnilert-compliance-api.yazduniaca.workers.dev/mcp"
+    }
+  ]
+}
