@@ -3,7 +3,7 @@
   "name": "io.github.omnilertlab/domain-trust-api",
   "title": "OmniLertLab Domain Trust",
   "description": "Email deliverability verification and domain trust audit with 0-100 scores and fixes.",
-  "version": "1.1.0",
+  "version": "1.2.2",
   "repository": {
     "source": "github",
     "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
