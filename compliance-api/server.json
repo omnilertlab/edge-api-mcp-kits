@@ -5,6 +5,7 @@
   "description": "Sanctions screening, EU VAT validation and IBAN verification for fintech onboarding.",
   "version": "1.2.0",
   "repository": {
+    "source": "github",
     "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
     "subpath": "compliance-api"
   },
