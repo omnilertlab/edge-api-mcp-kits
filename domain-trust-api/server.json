@@ -5,6 +5,7 @@
   "description": "Email deliverability verification and domain trust audit with 0-100 scores and fixes.",
   "version": "1.1.0",
   "repository": {
+    "source": "github",
     "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
     "subpath": "domain-trust-api"
   },
