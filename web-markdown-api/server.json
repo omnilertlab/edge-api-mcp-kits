@@ -5,6 +5,7 @@
   "description": "Convert any public webpage to clean Markdown and audit its AI-readiness.",
   "version": "1.1.0",
   "repository": {
+    "source": "github",
     "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
     "subpath": "web-markdown-api"
   },
