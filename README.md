@@ -1,0 +1,105 @@
+# Edge API MCP Kits — OmniLertLab
+
+Copy-paste MCP configs, n8n / Make workflow templates and SDK quickstarts for
+OmniLertLab's three live Edge APIs, each also exposed as a Remote MCP Server.
+All three run on Cloudflare Workers (Free Plan) and are free to try:
+**25 requests/day per IP, no key needed.**
+
+| Product | REST base URL | MCP URL |
+|---|---|---|
+| Compliance API — sanctions, EU VAT, IBAN | https://omnilert-compliance-api.yazduniaca.workers.dev | https://omnilert-compliance-api.yazduniaca.workers.dev/mcp |
+| Domain Trust API — email & domain deliverability | https://omnilert-domain-trust-api.yazduniaca.workers.dev | https://omnilert-domain-trust-api.yazduniaca.workers.dev/mcp |
+| Web Markdown API — webpage-to-Markdown & AI-readiness | https://omnilert-web-markdown-api.yazduniaca.workers.dev | https://omnilert-web-markdown-api.yazduniaca.workers.dev/mcp |
+
+## Quickstart
+
+```bash
+# No key needed on the free tier (25 req/day per IP)
+curl "https://omnilert-compliance-api.yazduniaca.workers.dev/v1/iban/validate?iban=GB29NWBK60161331926819"
+curl "https://omnilert-domain-trust-api.yazduniaca.workers.dev/v1/email/verify?email=hello@example.com"
+curl "https://omnilert-web-markdown-api.yazduniaca.workers.dev/v1/markdown?url=https://example.com"
+```
+
+Every response is a consistent JSON envelope:
+
+```json
+{"ok": true, "data": {...}, "meta": {"latencyMs": 124, "sourceUpdatedAt": "2026-11-30", "requestId": "..."}}
+```
+
+Errors use clean HTTP status codes: `400` bad input, `401` bad proxy secret,
+`402` payment required, `429` free-tier quota exhausted (the 429 body includes
+upgrade links).
+
+## Products
+
+- [`compliance-api/`](compliance-api/) — Screen names against OFAC SDN / EU
+  sanctions lists, validate EU VAT numbers via official VIES, validate IBANs
+  (ISO 13616 mod-97). MCP tools: `screen_sanctions`, `validate_eu_vat`,
+  `validate_iban`.
+- [`domain-trust-api/`](domain-trust-api/) — Verify email deliverability
+  (syntax, role account, disposable domain, live MX / SPF) and audit domain
+  trust (SPF, DMARC, DKIM, MX, CAA, DNS, RDAP age, HTTPS) with 0–100 scores.
+  MCP tools: `verify_email_deliverability`, `audit_domain_trust`.
+- [`web-markdown-api/`](web-markdown-api/) — Convert any public webpage to
+  clean Markdown and audit AI-readiness (llms.txt, robots.txt AI rules,
+  JSON-LD, Open Graph, Schema.org) with a 0–100 score. MCP tools:
+  `webpage_to_markdown`, `audit_ai_readiness`.
+
+Each product folder has its own README, MCP configs for Claude Desktop /
+Cursor / Windsurf, n8n and Make workflow templates, and Python + Node
+quickstarts with real sample responses.
+
+## Pricing
+
+Free tier on every product: **25 requests/day per IP, no key, no card.**
+
+| Product | Pro | Ultra | Mega |
+|---|---|---|---|
+| Compliance API | $15/mo — 10,000 req/mo | $49/mo — 50,000 req/mo | $99/mo — 150,000 req/mo |
+| Domain Trust API | $12/mo — 10,000 req/mo | $39/mo — 50,000 req/mo | $89/mo — 150,000 req/mo |
+| Web Markdown API | $12/mo — 10,000 req/mo | $39/mo — 50,000 req/mo | $89/mo — 150,000 req/mo |
+
+Paid plans authenticate with `Authorization: Bearer <api_key>` or
+`X-API-Key: <api_key>`.
+
+> **Where to subscribe**
+> RapidAPI Hub: [Compliance](https://rapidapi.com/omnilertlab/api/omnilertlab-compliance) ·
+> [Domain Trust](https://rapidapi.com/omnilertlab/api/omnilertlab-domain-trust) ·
+> [Web Markdown](https://rapidapi.com/omnilertlab/api/omnilertlab-web-markdown)
+> Polar.sh checkouts — Compliance: [Pro $15/mo](https://buy.polar.sh/polar_cl_z9rhda5CbPUa3TetdL9pmEStApV6xROhK83ra01dlix) ·
+> [Ultra $49/mo](https://buy.polar.sh/polar_cl_mPnL1vS4kx61wiyzcVSeqNhDK2Nqr5Agbcu8b0qPzwG) ·
+> [Mega $99/mo](https://buy.polar.sh/polar_cl_I5Z64yEyrAaHfdMC9LKn55pbKTpnz2wSlp0HE221Xil) ·
+> Domain Trust: [Pro $12/mo](https://buy.polar.sh/polar_cl_18YICLvFkP5mSiq7mbqB8l0eqGEhWuCdUYmcO296Ewm) ·
+> [Ultra $39/mo](https://buy.polar.sh/polar_cl_RIuQSEmqjOPGrsqKUT5MfDVgcHxnfwsGTwQgu2lZBNB) ·
+> [Mega $89/mo](https://buy.polar.sh/polar_cl_GvMhJF2eRTWK8t9tCv7ICJ1jzLtLUN98VuCrX1Ck1j5) ·
+> Web Markdown: [Pro $12/mo](https://buy.polar.sh/polar_cl_5QE1eSEIoKXsTyldf5RsOvNNLwyQviB1E5PNc3uazWg) ·
+> [Ultra $39/mo](https://buy.polar.sh/polar_cl_W7bopShIqZnEGy9xRME68FLqRmbgw9uWeLhOz0LTn6I) ·
+> [Mega $89/mo](https://buy.polar.sh/polar_cl_HHFKCXvuMyTOmIxieClRTBrCvZmSrQ8yfZtvx2azvJ6)
+
+## MCP (Remote, Streamable HTTP)
+
+Point any MCP client at the live `/mcp` URL. The free tier allows a small
+read-only quota per day for discovery; paid keys unlock Pro/Team limits.
+See each product's `mcp-configs/` folder. Replace
+`YOUR_POLAR_API_KEY` with your key (or remove the `Authorization` header to
+use the free tier).
+
+## OpenAPI
+
+Each Worker serves a machine-readable OpenAPI 3.1 spec at `/openapi.json`:
+
+- https://omnilert-compliance-api.yazduniaca.workers.dev/openapi.json
+- https://omnilert-domain-trust-api.yazduniaca.workers.dev/openapi.json
+- https://omnilert-web-markdown-api.yazduniaca.workers.dev/openapi.json
+
+## Status notes (2026-11-30)
+
+- Compliance sanctions screening serves **25,932 live entities** (19,629
+  OFAC SDN + 6,303 EU consolidated list) from Cloudflare D1, synced daily.
+- EU VAT validation checks the official VIES service live (REST API first,
+  SOAP fallback), with structural-only fallback only when VIES is
+  unreachable (`viesChecked: false`).
+
+## Contact
+
+OmniLertLab — omnilertlab@gmail.com
