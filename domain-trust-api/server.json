@@ -1,0 +1,17 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.omnilertlab/domain-trust-api",
+  "title": "OmniLertLab Domain Trust",
+  "description": "Email deliverability verification and domain trust audit with 0-100 scores and fixes.",
+  "version": "1.1.0",
+  "repository": {
+    "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
+    "subpath": "domain-trust-api"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://omnilert-domain-trust-api.yazduniaca.workers.dev/mcp"
+    }
+  ]
+}
