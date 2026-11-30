@@ -44,12 +44,12 @@ jobs:
 
       - name: Publish OmniLertLab Compliance
         working-directory: compliance-api
-        run: "$GITHUB_WORKSPACE/mcp-publisher" publish
+        run: $GITHUB_WORKSPACE/mcp-publisher publish
 
       - name: Publish OmniLertLab Domain Trust
         working-directory: domain-trust-api
-        run: "$GITHUB_WORKSPACE/mcp-publisher" publish
+        run: $GITHUB_WORKSPACE/mcp-publisher publish
 
       - name: Publish OmniLertLab Web Markdown
         working-directory: web-markdown-api
-        run: "$GITHUB_WORKSPACE/mcp-publisher" publish
+        run: $GITHUB_WORKSPACE/mcp-publisher publish
