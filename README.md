@@ -49,6 +49,19 @@ Each product folder has its own README, MCP configs for Claude Desktop /
 Cursor / Windsurf, n8n and Make workflow templates, and Python + Node
 quickstarts with real sample responses.
 
+## Recipes — all three APIs in one flow
+
+[`recipes/`](recipes/) chains the three products into real workflows.
+First recipe: **supplier onboarding** — screen the contact against
+sanctions, validate VAT + IBAN, verify the email, audit the domain, fetch
+the homepage as Markdown, one `PASS`/`FAIL` verdict. Python + Node,
+no dependencies, free tier, no key:
+
+```bash
+python3 recipes/supplier-onboarding.py
+node recipes/supplier-onboarding.mjs
+```
+
 ## Connect all three at once
 One copy-paste wires all three servers into your MCP client — [`mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json), [`mcp-configs/cursor.json`](mcp-configs/cursor.json), [`mcp-configs/windsurf.json`](mcp-configs/windsurf.json). Replace YOUR_POLAR_API_KEY with your Polar license key, or remove the `Authorization` header to use the free tier (25 requests/day per IP, no key).
 

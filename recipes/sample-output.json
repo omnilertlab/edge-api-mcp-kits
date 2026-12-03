@@ -1,0 +1,12 @@
+{
+  "supplier": "Google Ireland Limited",
+  "verdict": "PASS",
+  "failed_checks": [],
+  "sanctions_matches": 0,
+  "vat_valid": true,
+  "vat_company": "GOOGLE IRELAND LIMITED",
+  "iban_valid": true,
+  "email_score": 100,
+  "domain_score": 75,
+  "markdown_words": 25
+}
