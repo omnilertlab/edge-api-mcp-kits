@@ -49,6 +49,9 @@ Each product folder has its own README, MCP configs for Claude Desktop /
 Cursor / Windsurf, n8n and Make workflow templates, and Python + Node
 quickstarts with real sample responses.
 
+## Connect all three at once
+One copy-paste wires all three servers into your MCP client — [`mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json), [`mcp-configs/cursor.json`](mcp-configs/cursor.json), [`mcp-configs/windsurf.json`](mcp-configs/windsurf.json). Replace YOUR_POLAR_API_KEY with your Polar license key, or remove the `Authorization` header to use the free tier (25 requests/day per IP, no key).
+
 ## Pricing
 
 Free tier on every product: **25 requests/day per IP, no key, no card.**
@@ -80,9 +83,7 @@ Paid plans authenticate with `Authorization: Bearer <api_key>` or
 
 Point any MCP client at the live `/mcp` URL. The free tier allows a small
 read-only quota per day for discovery; paid keys unlock Pro/Team limits.
-See each product's `mcp-configs/` folder. Replace
-`YOUR_POLAR_API_KEY` with your key (or remove the `Authorization` header to
-use the free tier).
+Connect all three at once from [`mcp-configs/`](mcp-configs/) (one file per client), or one product at a time from each product's `mcp-configs/` folder. Replace `YOUR_POLAR_API_KEY` with your key (or remove the `Authorization` header to use the free tier).
 
 ## OpenAPI
 
