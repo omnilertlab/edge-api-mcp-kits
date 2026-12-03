@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="OmniLertLab Domain Trust API logo">
+  <rect width="512" height="512" rx="96" fill="#0a0a0a"/>
+  <path d="M256 72 L392 132 V268 C392 368 332 440 256 472 C180 440 120 368 120 268 V132 Z" fill="none" stroke="#ffffff" stroke-width="28" stroke-linejoin="round"/>
+  <rect x="178" y="214" width="156" height="116" rx="12" fill="none" stroke="#ffffff" stroke-width="24"/>
+  <path d="M182 228 L256 292 L330 228" fill="none" stroke="#ffffff" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

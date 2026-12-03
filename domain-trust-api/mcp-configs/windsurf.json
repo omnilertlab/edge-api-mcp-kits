@@ -1,1 +1,10 @@
-{"mcpServers":{"omnilert-domain-trust":{"headers":{"Authorization":"Bearer YOUR_POLAR_API_KEY"},"url":"https://omnilert-domain-trust-api.yazduniaca.workers.dev/mcp"}}}
+{
+  "mcpServers": {
+    "omnilert-domain-trust": {
+      "headers": {
+        "Authorization": "Bearer YOUR_POLAR_API_KEY"
+      },
+      "url": "https://omnilert-domain-trust-api.yazduniaca.workers.dev/mcp"
+    }
+  }
+}

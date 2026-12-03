@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="OmniLertLab Web Markdown API logo">
+  <rect width="512" height="512" rx="96" fill="#0a0a0a"/>
+  <path d="M256 72 L392 132 V268 C392 368 332 440 256 472 C180 440 120 368 120 268 V132 Z" fill="none" stroke="#ffffff" stroke-width="28" stroke-linejoin="round"/>
+  <path d="M204 178 H284 L316 210 V338 H204 Z" fill="none" stroke="#ffffff" stroke-width="24" stroke-linejoin="round"/>
+  <path d="M284 178 V210 H316" fill="none" stroke="#ffffff" stroke-width="24" stroke-linejoin="round"/>
+  <path d="M224 248 H296 M224 280 H296 M224 312 H264" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round"/>
+</svg>

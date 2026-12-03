@@ -1,5 +1,7 @@
 # Edge API MCP Kits — OmniLertLab
 
+![Compliance API logo](compliance-api/logo.svg) ![Domain Trust API logo](domain-trust-api/logo.svg) ![Web Markdown API logo](web-markdown-api/logo.svg)
+
 Copy-paste MCP configs, n8n / Make workflow templates and SDK quickstarts for
 OmniLertLab's three live Edge APIs, each also exposed as a Remote MCP Server.
 All three run on Cloudflare Workers (Free Plan) and are free to try:
@@ -62,8 +64,25 @@ python3 recipes/supplier-onboarding.py
 node recipes/supplier-onboarding.mjs
 ```
 
+Same chain as an importable n8n workflow:
+[`recipes/supplier-onboarding-n8n.json`](recipes/supplier-onboarding-n8n.json)
+— POST to its webhook with the supplier fields, get the `PASS`/`FAIL`
+verdict back as JSON. Verified live by
+`scripts/verify-n8n-workflows.sh` (runs the workflow's own Verdict code
+against the six live API responses; must match `sample-output.json`).
+
 ## Connect all three at once
-One copy-paste wires all three servers into your MCP client — [`mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json), [`mcp-configs/cursor.json`](mcp-configs/cursor.json), [`mcp-configs/windsurf.json`](mcp-configs/windsurf.json). Replace YOUR_POLAR_API_KEY with your Polar license key, or remove the `Authorization` header to use the free tier (25 requests/day per IP, no key).
+
+One copy-paste wires all three servers into your MCP client —
+[`mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json),
+[`mcp-configs/cursor.json`](mcp-configs/cursor.json),
+[`mcp-configs/windsurf.json`](mcp-configs/windsurf.json).
+Replace `YOUR_POLAR_API_KEY` with your Polar license key, or remove the
+`Authorization` header to use the free tier (25 requests/day per IP, no key).
+
+Want just one API? Each product folder has single-server configs in its
+own `mcp-configs/` folder (same three clients) — see
+[`QUICKSTART.md`](QUICKSTART.md).
 
 ## Pricing
 
@@ -96,7 +115,10 @@ Paid plans authenticate with `Authorization: Bearer <api_key>` or
 
 Point any MCP client at the live `/mcp` URL. The free tier allows a small
 read-only quota per day for discovery; paid keys unlock Pro/Team limits.
-Connect all three at once from [`mcp-configs/`](mcp-configs/) (one file per client), or one product at a time from each product's `mcp-configs/` folder. Replace `YOUR_POLAR_API_KEY` with your key (or remove the `Authorization` header to use the free tier).
+Connect all three at once from [`mcp-configs/`](mcp-configs/) (one file per
+client), or one product at a time from each product's `mcp-configs/` folder.
+Replace `YOUR_POLAR_API_KEY` with your key (or remove the `Authorization`
+header to use the free tier).
 
 ## OpenAPI
 

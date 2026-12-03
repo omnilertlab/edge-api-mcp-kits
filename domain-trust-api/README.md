@@ -1,5 +1,7 @@
 # Domain Trust API — Email & Domain Deliverability Audit
 
+![Domain Trust API logo](logo.svg)
+
 Live: https://omnilert-domain-trust-api.yazduniaca.workers.dev
 OpenAPI: https://omnilert-domain-trust-api.yazduniaca.workers.dev/openapi.json
 MCP: https://omnilert-domain-trust-api.yazduniaca.workers.dev/mcp

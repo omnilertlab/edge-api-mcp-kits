@@ -1,1 +1,10 @@
-{"mcpServers":{"omnilert-compliance":{"headers":{"Authorization":"Bearer YOUR_POLAR_API_KEY"},"url":"https://omnilert-compliance-api.yazduniaca.workers.dev/mcp"}}}
+{
+  "mcpServers": {
+    "omnilert-compliance": {
+      "headers": {
+        "Authorization": "Bearer YOUR_POLAR_API_KEY"
+      },
+      "url": "https://omnilert-compliance-api.yazduniaca.workers.dev/mcp"
+    }
+  }
+}

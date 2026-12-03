@@ -1,5 +1,7 @@
 # Compliance API — Sanctions, EU VAT & IBAN Verification
 
+![Compliance API logo](logo.svg)
+
 Live: https://omnilert-compliance-api.yazduniaca.workers.dev
 OpenAPI: https://omnilert-compliance-api.yazduniaca.workers.dev/openapi.json
 MCP: https://omnilert-compliance-api.yazduniaca.workers.dev/mcp
@@ -40,7 +42,11 @@ response returns the full alias list.)
 
 | Param | Required | Description |
 |---|---|---|
-| `vatNumber` | yes | VAT number including country code, e.g. `DE136695976` |
+| `vatNumber` | yes* | VAT number including country code, e.g. `IE6388047V` |
+| `country` | no | 2-letter country code for the split form, e.g. `IE` with `?vat=6388047V` |
+| `vat` | no | VAT ID without country code, used together with `country` |
+
+*One of `vatNumber`, or `country` + `vat`, is required. Accepted forms: `?vatNumber=IE6388047V`, `?country=IE&vat=6388047V`, `?country=IE&vatNumber=6388047V`.
 
 ```bash
 curl "https://omnilert-compliance-api.yazduniaca.workers.dev/v1/vat/validate?vatNumber=IE6388047V"

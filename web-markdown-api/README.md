@@ -1,5 +1,7 @@
 # Web Markdown API — Webpage-to-Markdown & AI-Readiness Audit
 
+![Web Markdown API logo](logo.svg)
+
 Live: https://omnilert-web-markdown-api.yazduniaca.workers.dev
 OpenAPI: https://omnilert-web-markdown-api.yazduniaca.workers.dev/openapi.json
 MCP: https://omnilert-web-markdown-api.yazduniaca.workers.dev/mcp

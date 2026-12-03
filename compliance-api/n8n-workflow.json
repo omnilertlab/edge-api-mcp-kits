@@ -1,1 +1,142 @@
-{"active":false,"connections":{"Screen Sanctions":{"main":[[{"index":0,"node":"Validate IBAN","type":"main"}]]},"Validate IBAN":{"main":[[]]},"Webhook":{"main":[[{"index":0,"node":"Screen Sanctions","type":"main"}]]}},"name":"OmniLertLab Compliance API — screen + IBAN","nodes":[{"id":"webhook","name":"Webhook","parameters":{"httpMethod":"POST","path":"compliance-check","responseMode":"onReceived"},"position":[240,300],"type":"n8n-nodes-base.webhook","typeVersion":1},{"id":"screen-sanctions","name":"Screen Sanctions","parameters":{"authentication":"none","method":"GET","options":{"response":{"response":{"responseFormat":"json"}},"timeout":10000},"url":"https://omnilert-compliance-api.yazduniaca.workers.dev/v1/sanctions/screen?name={{ $json.body.name }}&country={{ $json.body.country || '' }}"},"position":[460,300],"type":"n8n-nodes-base.httpRequest","typeVersion":4.2},{"id":"validate-iban","name":"Validate IBAN","parameters":{"authentication":"none","method":"GET","options":{"response":{"response":{"responseFormat":"json"}},"timeout":10000},"url":"https://omnilert-compliance-api.yazduniaca.workers.dev/v1/iban/validate?iban={{ $json.body.iban }}"},"position":[680,300],"type":"n8n-nodes-base.httpRequest","typeVersion":4.2}],"pinData":{},"settings":{"executionOrder":"v1"},"tags":[{"name":"omnilertlab"},{"name":"compliance"}]}
+{
+  "active": false,
+  "connections": {
+    "Screen Sanctions": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Validate VAT",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Validate VAT": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Validate IBAN",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Validate IBAN": {
+      "main": [
+        []
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Screen Sanctions",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "OmniLertLab Compliance API \u2014 screen + VAT + IBAN",
+  "nodes": [
+    {
+      "id": "webhook",
+      "name": "Webhook",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "compliance-check",
+        "responseMode": "onReceived"
+      },
+      "position": [
+        240,
+        300
+      ],
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1
+    },
+    {
+      "id": "screen-sanctions",
+      "name": "Screen Sanctions",
+      "parameters": {
+        "authentication": "none",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        },
+        "url": "https://omnilert-compliance-api.yazduniaca.workers.dev/v1/sanctions/screen?name={{ $json.body.name }}&country={{ $json.body.country || '' }}"
+      },
+      "position": [
+        460,
+        300
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "id": "validate-vat",
+      "name": "Validate VAT",
+      "parameters": {
+        "authentication": "none",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        },
+        "url": "https://omnilert-compliance-api.yazduniaca.workers.dev/v1/vat/validate?vatNumber={{ $json.body.vatNumber }}"
+      },
+      "position": [
+        580,
+        300
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "id": "validate-iban",
+      "name": "Validate IBAN",
+      "parameters": {
+        "authentication": "none",
+        "method": "GET",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "json"
+            }
+          },
+          "timeout": 10000
+        },
+        "url": "https://omnilert-compliance-api.yazduniaca.workers.dev/v1/iban/validate?iban={{ $json.body.iban }}"
+      },
+      "position": [
+        800,
+        300
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    }
+  ],
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    {
+      "name": "omnilertlab"
+    },
+    {
+      "name": "compliance"
+    }
+  ]
+}
