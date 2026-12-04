@@ -114,6 +114,92 @@ to be positive integers, not pinned). Honest limit: not imported into
 a real Make account, so webhook / SetVariables runtime behaviour is
 untested, same as the n8n workflow before it.
 
+## Prospect domain audit
+
+[`prospect-domain-audit.py`](prospect-domain-audit.py) /
+[`prospect-domain-audit.mjs`](prospect-domain-audit.mjs) — qualify a
+list of three prospect domains in twelve live calls (Domain Trust +
+Web Markdown), four per prospect:
+
+1. Verify the outreach email (Domain Trust)
+2. Audit the prospect's domain (Domain Trust)
+3. Audit the prospect's homepage AI-readiness: llms.txt, robots.txt,
+   JSON-LD, Open Graph, Schema.org (Web Markdown)
+4. Fetch the prospect's homepage as Markdown (Web Markdown)
+
+A prospect is `qualified` only when email score ≥ 50, domain score ≥
+50 and AI-readiness score ≥ 50. The output ranks the prospects by
+AI-readiness score descending, with domain trust score as the
+tie-break, and the `leader` is the first ranked prospect. The overall
+verdict is `PASS` only when every prospect qualifies; otherwise `FAIL`
+with the failing prospect + check named in `failed_checks`. The
+Markdown word counts are reported but not pinned — a homepage's length
+moves with every site update.
+
+```bash
+python3 prospect-domain-audit.py
+node prospect-domain-audit.mjs
+```
+
+Demo set is three public SaaS vendors — Stripe, Shopify, Zoom.
+Expected output is in
+[`prospect-domain-audit-sample-output.json`](prospect-domain-audit-sample-output.json)
+— leader Stripe (email 85, domain 90, AI 100), then Shopify (85/90/80;
+the only one of the three with no JSON-LD), then Zoom (85/90/70; the
+only one with no llms.txt). All three qualify, verdict `PASS`.
+
+## Prospect domain audit — n8n
+
+[`prospect-domain-audit-n8n.json`](prospect-domain-audit-n8n.json) is
+the same twelve-call chain as an importable n8n workflow: `Webhook`
+(POST `prospect-domain-audit`) → per prospect, Verify Email → Audit
+Domain → Audit AI → Fetch Markdown (Stripe, Shopify, Zoom in that
+order) → `Qualify` (Code node, same qualification rules, 50/50/50
+score thresholds, ranking and tie-break as the Python/Node recipes,
+including the `deliverabilityScore` fallback) → Respond to Webhook
+(JSON qualification). The demo prospects are fixed — unlike the
+supplier/customer workflows the HTTP nodes carry fixed URLs, not
+webhook-body params. Import it in n8n via Workflows → Import from File;
+no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-n8n-workflows.sh` (repo root): it
+asserts the 15-node linear chain, cross-checks all twelve HTTP paths
+against `prospect-domain-audit.py`, then executes the workflow's own
+Qualify code in Node against the twelve live API responses — output
+must match `prospect-domain-audit-sample-output.json` on all stable
+fields (leader Stripe; per-prospect email/domain/AI scores, qualified
+flags and signal flags; `markdown_words` asserted to be positive
+integers, not pinned).
+
+## Prospect domain audit — Make
+
+[`prospect-domain-audit-make.json`](prospect-domain-audit-make.json)
+is the same twelve-call chain as an importable Make scenario blueprint:
+Custom Webhook (`prospect-domain-audit`) → twelve HTTP modules (GET,
+`parseResponse`) → `Qualify` (Set multiple variables). Make has no Code
+node and no arrays, so the qualification is fifteen per-prospect
+scalars (`email_score_<prospect>`, `domain_score_<prospect>`,
+`ai_score_<prospect>`, `markdown_words_<prospect>`) plus three
+`qualified_<prospect>` booleans (each an `and()` of its three 50
+thresholds, with the `deliverabilityScore` fallback), a `leader`
+variable whose nested-`if` formula implements the (AI score, domain
+score) lexicographic max, and a `verdict` of `PASS`/`FAIL`. Per-prospect
+signal flags live only in the code recipes and n8n — Make cannot
+express nested objects. Import it in Make via Scenarios → Import
+Blueprint (JSON); no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-make-workflows.sh` (repo root): it
+asserts the 14-module linear chain, cross-checks all twelve HTTP paths
+against `prospect-domain-audit.py`, then evaluates the scenario's own
+SetVariables formulas with a small Make-formula interpreter in Node
+against the twelve live API responses — output must match
+`prospect-domain-audit-sample-output.json` on all stable fields
+(leader Stripe; per-prospect email/domain/AI scores and qualified
+flags; `markdown_words` asserted to be positive integers, not pinned).
+Honest limit: not imported into a real Make account, so webhook /
+SetVariables runtime behaviour is untested, same as the n8n workflow
+before it.
+
 ## Customer KYC
 
 [`customer-kyc.py`](customer-kyc.py) /
