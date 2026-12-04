@@ -579,6 +579,212 @@ NODEEOF
   [ $? -ne 0 ] && FAIL=1
 fi
 
+# --- prospect-domain-audit scenario (same checks, twelve-call chain) ---
+# Fixed demo prospects (no webhook-body params — the recipe qualifies a
+# fixed prospect list), so the structural check asserts the fixed demo
+# URLs. Make has no arrays: the qualification is 15 per-prospect
+# scalars + 3 `qualified_*` booleans + a `leader` variable whose
+# nested-if formula implements the (ai_score, domain_score)
+# lexicographic max (the evaluator has no `or`, so each "beats" test is
+# a nested if: strictly-greater ai, else equal ai and strictly-greater
+# domain). Per-prospect signal flags live only in the code recipes
+# and n8n.
+WF="$RECIPES_DIR/prospect-domain-audit-make.json"
+[ -f "$WF" ] || { echo "FAIL: scenario missing: $WF"; exit 1; }
+
+python3 - "$WF" "$RECIPES_DIR/prospect-domain-audit.py" <<'PYEOF'
+import json, re, sys
+wf = json.load(open(sys.argv[1]))
+py = open(sys.argv[2]).read()
+
+flow = wf["flow"]
+modules = [m["module"] for m in flow]
+expected = ["gateway:CustomWebHook"] + ["http:ActionSendData"] * 12 + ["util:SetVariables"]
+assert modules == expected, f"module chain {modules} != {expected}"
+ids = [m["id"] for m in flow]
+assert ids == list(range(1, 15)), f"module ids {ids} != 1..14"
+print("modules: 14 in chain order: webhook -> 12x HTTP -> SetVariables (Qualify)")
+
+http_mods = [m for m in flow if m["module"] == "http:ActionSendData"]
+assert len(http_mods) == 12, f"expected 12 HTTP modules, got {len(http_mods)}"
+py_paths = set(re.findall(r'"/v1/[^"]+"', py))
+for m in http_mods:
+    url = m["parameters"]["url"]
+    assert m["parameters"]["method"] == "GET", f"module {m['id']}: not GET"
+    assert m["parameters"].get("parseResponse") is True, f"module {m['id']}: parseResponse not true"
+    mm = re.match(r"(https://omnilert-(compliance|domain-trust|web-markdown)-api\.yazduniaca\.workers\.dev)(/v1/[^?]+)", url)
+    assert mm, f"module {m['id']}: unexpected base/path in {url}"
+    assert f'"{mm.group(3)}"' in py_paths, f"module {m['id']}: path {mm.group(3)} not called by the Python recipe"
+    assert "www.stripe.com" in url or "www.shopify.com" in url or "www.zoom.us" in url or "stripe.com" in url or "shopify.com" in url or "zoom.us" in url, f"module {m['id']}: URL is not a demo prospect: {url}"
+    print(f"  module {m['id']}: {mm.group(3)} on {mm.group(1).split('.')[0]} (fixed demo prospect)")
+
+hook = next(m for m in flow if m["module"] == "gateway:CustomWebHook")
+assert hook["parameters"]["hook"] == "prospect-domain-audit"
+print("webhook: CustomWebHook prospect-domain-audit")
+
+qualify = next(m for m in flow if m["module"] == "util:SetVariables")
+variables = {v["name"]: v["value"] for v in qualify["parameters"]["variables"]}
+expected_vars = {
+    "email_score_stripe": "{{ifempty(2.data.deliverabilityScore; 2.data.score)}}",
+    "domain_score_stripe": "{{3.data.score}}",
+    "ai_score_stripe": "{{4.data.score}}",
+    "markdown_words_stripe": "{{5.data.wordCount}}",
+    "qualified_stripe": "{{and(ifempty(2.data.deliverabilityScore; 2.data.score) >= 50; 3.data.score >= 50; 4.data.score >= 50)}}",
+    "email_score_shopify": "{{ifempty(6.data.deliverabilityScore; 6.data.score)}}",
+    "domain_score_shopify": "{{7.data.score}}",
+    "ai_score_shopify": "{{8.data.score}}",
+    "markdown_words_shopify": "{{9.data.wordCount}}",
+    "qualified_shopify": "{{and(ifempty(6.data.deliverabilityScore; 6.data.score) >= 50; 7.data.score >= 50; 8.data.score >= 50)}}",
+    "email_score_zoom": "{{ifempty(10.data.deliverabilityScore; 10.data.score)}}",
+    "domain_score_zoom": "{{11.data.score}}",
+    "ai_score_zoom": "{{12.data.score}}",
+    "markdown_words_zoom": "{{13.data.wordCount}}",
+    "qualified_zoom": "{{and(ifempty(10.data.deliverabilityScore; 10.data.score) >= 50; 11.data.score >= 50; 12.data.score >= 50)}}",
+    "verdict": '{{if(and(ifempty(2.data.deliverabilityScore; 2.data.score) >= 50; 3.data.score >= 50; 4.data.score >= 50; ifempty(6.data.deliverabilityScore; 6.data.score) >= 50; 7.data.score >= 50; 8.data.score >= 50; ifempty(10.data.deliverabilityScore; 10.data.score) >= 50; 11.data.score >= 50; 12.data.score >= 50); "PASS"; "FAIL")}}',
+}
+assert set(variables) == set(expected_vars) | {"leader"}, f"qualify variables {sorted(variables)}"
+for k, v in expected_vars.items():
+    assert variables[k] == v, f"variable {k}: {variables[k]!r} != {v!r}"
+v = variables["leader"]
+for frag in ["4.data.score > 8.data.score", "4.data.score = 8.data.score",
+             "3.data.score > 7.data.score", "4.data.score > 12.data.score",
+             "4.data.score = 12.data.score", "3.data.score > 11.data.score",
+             "8.data.score > 12.data.score", "8.data.score = 12.data.score",
+             "7.data.score > 11.data.score",
+             '"stripe.com"', '"shopify.com"', '"zoom.us"']:
+    assert frag in v, f"leader formula missing {frag!r}"
+print("qualify variables: 15 per-prospect scalars + 3 qualified booleans + leader (tie-break nested-ifs) + verdict PASS/FAIL")
+PYEOF
+[ $? -ne 0 ] && FAIL=1
+
+# Live run: fetch the twelve demo-prospect responses, then evaluate the
+# scenario's own SetVariables formulas against them in Node and compare
+# the leader + per-prospect scores with
+# recipes/prospect-domain-audit-sample-output.json.
+if [ $FAIL -eq 0 ]; then
+node - "$WF" "$RECIPES_DIR/prospect-domain-audit-sample-output.json" <<'NODEEOF'
+const fs = require("fs");
+const wf = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const sample = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const vars = wf.flow.find(m => m.module === "util:SetVariables").parameters.variables;
+
+// Minimal Make-formula evaluator: supports only the constructs this
+// scenario uses — if(), and(), length(), ifempty(), module refs
+// (N.data.path), comparisons (=, !=, >=, <=, >, <), numbers, booleans
+// and double-quoted strings. Anything else throws, so a future formula
+// edit that outgrows the evaluator fails loudly instead of silently.
+function splitTop(s, sep) {
+  const parts = []; let depth = 0, inStr = false, cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (!inStr) {
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (c === sep && depth === 0) { parts.push(cur); cur = ""; continue; }
+    }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts;
+}
+function findTopOp(s) {
+  let depth = 0, inStr = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (inStr) continue;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth === 0) {
+      for (const op of [">=", "<=", "!=", "=", ">", "<"]) {
+        if (s.startsWith(op, i)) return [i, op];
+      }
+    }
+  }
+  return null;
+}
+function evalExpr(expr, ctx) {
+  const s = expr.trim();
+  const opAt = findTopOp(s);
+  if (opAt) {
+    const [i, op] = opAt;
+    const a = evalExpr(s.slice(0, i), ctx);
+    const b = evalExpr(s.slice(i + op.length), ctx);
+    if (op === "=") return JSON.stringify(a) === JSON.stringify(b);
+    if (op === "!=") return JSON.stringify(a) !== JSON.stringify(b);
+    if (op === ">=") return a >= b;
+    if (op === "<=") return a <= b;
+    if (op === ">") return a > b;
+    if (op === "<") return a < b;
+  }
+  const fn = s.match(/^([a-z]+)\((.*)\)$/s);
+  if (fn) {
+    const args = splitTop(fn[2], ";").map(a => evalExpr(a, ctx));
+    switch (fn[1]) {
+      case "if": if (args.length !== 3) throw new Error("if() needs 3 args"); return args[0] ? args[1] : args[2];
+      case "and": return args.every(Boolean);
+      case "length": if (!Array.isArray(args[0]) && typeof args[0] !== "string") throw new Error("length() on non-array"); return args[0].length;
+      case "ifempty": if (args.length !== 2) throw new Error("ifempty() needs 2 args"); return (args[0] === null || args[0] === undefined || args[0] === "") ? args[1] : args[0];
+      default: throw new Error(`unsupported function ${fn[1]}()`);
+    }
+  }
+  if (/^".*"$/.test(s)) return JSON.parse(s);
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  if (s === "true") return true;
+  if (s === "false") return false;
+  const ref = s.match(/^(\d+)\.data((?:\.[A-Za-z0-9_]+)+)$/);
+  if (ref) {
+    let v = ctx[Number(ref[1])];
+    if (!v || v.data === undefined) throw new Error(`no data for module ${ref[1]}`);
+    for (const k of ref[2].slice(1).split(".")) v = v.data[k];
+    return v;
+  }
+  throw new Error(`cannot evaluate formula fragment: ${s}`);
+}
+
+const DT = "https://omnilert-domain-trust-api.yazduniaca.workers.dev";
+const WM = "https://omnilert-web-markdown-api.yazduniaca.workers.dev";
+const calls = [];
+for (const [site, id4, domain, url, email] of [["Stripe", 2, "stripe.com", "https://www.stripe.com", "hello@stripe.com"], ["Shopify", 6, "shopify.com", "https://www.shopify.com", "hello@shopify.com"], ["Zoom", 10, "zoom.us", "https://www.zoom.us", "hello@zoom.us"]]) {
+  const enc = encodeURIComponent(url);
+  calls.push([id4, `Verify Email ${site}`, `${DT}/v1/email/verify?email=${encodeURIComponent(email)}`]);
+  calls.push([id4 + 1, `Audit Domain ${site}`, `${DT}/v1/domain/audit?domain=${domain}`]);
+  calls.push([id4 + 2, `Audit AI ${site}`, `${WM}/v1/ai-audit?url=${enc}`]);
+  calls.push([id4 + 3, `Fetch Markdown ${site}`, `${WM}/v1/markdown?url=${enc}`]);
+}
+(async () => {
+  const live = {};
+  for (const [id, name, url] of calls) {
+    const r = await fetch(url, { headers: { "User-Agent": "OmniLertLab-verify-make/1.0" } });
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    live[id] = await r.json();
+    console.log(`live ${name}: HTTP ${r.status}`);
+  }
+  const out = {};
+  for (const { name, value } of vars) {
+    const m = value.match(/^\{\{(.*)\}\}$/s);
+    if (!m) throw new Error(`variable ${name}: value is not a {{formula}}`);
+    out[name] = evalExpr(m[1], live);
+  }
+  console.log("qualify variables output:", JSON.stringify(out));
+  if (out.verdict !== sample.verdict) throw new Error(`verdict ${out.verdict} != ${sample.verdict}`);
+  if (out.leader !== sample.leader) throw new Error(`leader ${out.leader} != ${sample.leader}`);
+  for (const entry of sample.prospects) {
+    const slug = entry.domain.split(".")[0];
+    for (const k of ["email_score", "domain_score", "ai_score", "qualified"]) {
+      const v = out[`${k}_${slug}`];
+      if (v !== entry[k]) throw new Error(`${k}_${slug}: qualify ${JSON.stringify(v)} != sample ${JSON.stringify(entry[k])}`);
+    }
+    const mw = out[`markdown_words_${slug}`];
+    if (!(Number.isInteger(mw) && mw > 0)) throw new Error(`markdown_words_${slug} not a positive int: ${JSON.stringify(mw)}`);
+  }
+  console.log("qualify output matches recipes/prospect-domain-audit-sample-output.json on all stable fields (leader " + out.leader + "); markdown_words positive ints (informational)");
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+NODEEOF
+  [ $? -ne 0 ] && FAIL=1
+fi
+
 if [ $FAIL -eq 0 ]; then
   echo "verify-make-workflows: PASS"
   exit 0

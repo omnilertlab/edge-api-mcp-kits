@@ -111,8 +111,28 @@ Same chain as an importable n8n workflow
 and Make scenario
 ([`recipes/competitor-ai-benchmark-make.json`](recipes/competitor-ai-benchmark-make.json)) —
 leader Fastly (AI 100, domain 90), then Cloudflare (AI 100, domain 75),
-then Akamai (AI 70, domain 80; no llms.txt). See
-[`recipes/README.md`](recipes/README.md) for the full recipe docs.
+then Akamai (AI 70, domain 80; no llms.txt).
+
+Fourth recipe: **prospect domain audit** — qualify a list of three
+prospect domains (Stripe, Shopify, Zoom) in twelve live calls: verify
+the outreach email, audit the domain, audit AI-readiness, fetch the
+homepage as Markdown, one `qualified` flag per prospect at 50/50/50
+thresholds plus a ranking with a leader. Python + Node, same free
+tier:
+
+```bash
+python3 recipes/prospect-domain-audit.py
+node recipes/prospect-domain-audit.mjs
+```
+
+Same chain as an importable n8n workflow
+([`recipes/prospect-domain-audit-n8n.json`](recipes/prospect-domain-audit-n8n.json))
+and Make scenario
+([`recipes/prospect-domain-audit-make.json`](recipes/prospect-domain-audit-make.json)) —
+leader Stripe (email 85, domain 90, AI 100), then Shopify (85/90/80;
+no JSON-LD), then Zoom (85/90/70; no llms.txt); all three qualify,
+verdict `PASS`. See [`recipes/README.md`](recipes/README.md) for the
+full recipe docs.
 
 ## Connect all three at once
 

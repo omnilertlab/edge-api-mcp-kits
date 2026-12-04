@@ -11,6 +11,11 @@
 #            integer in both runs instead (competitor-ai-benchmark: the
 #            homepages' lengths drift with every site update, so they are
 #            reported, not pinned)
+#   prospect — same idea for prospect-domain-audit: the prospects list's
+#            stable fields (leader, failed_checks, per-prospect
+#            email/domain/ai scores, qualified flags, signals) must equal
+#            the sample file, in rank order; each markdown_words is
+#            asserted to be a positive integer instead.
 # Usage: bash scripts/verify-recipes.sh
 #   RECIPES_DIR env override exists so the failure branch is testable
 #   without touching the live recipes (copy the dir, break a base URL,
@@ -25,7 +30,8 @@ cd "$RECIPES_DIR" || { echo "recipes dir missing: $RECIPES_DIR"; exit 1; }
 # name|mode|sample
 RECIPES="supplier-onboarding|exact|sample-output.json
 customer-kyc|stable|customer-kyc-sample-output.json
-competitor-ai-benchmark|benchmark|competitor-ai-benchmark-sample-output.json"
+competitor-ai-benchmark|benchmark|competitor-ai-benchmark-sample-output.json
+prospect-domain-audit|prospect|prospect-domain-audit-sample-output.json"
 
 for spec in $RECIPES; do
   name="${spec%%|*}"; rest="${spec#*|}"
@@ -71,6 +77,19 @@ elif mode == "benchmark":
         d = s_entry["domain"]
         assert l_entry["domain"] == d, f"rank order: {l_entry['domain']} != {d}"
         for k in ("ai_score", "domain_score", "signals"):
+            assert l_entry.get(k) == s_entry.get(k), f"{d} field {k}: live {l_entry.get(k)!r} != sample {s_entry.get(k)!r}"
+        mw = l_entry.get("markdown_words")
+        assert isinstance(mw, int) and mw > 0, f"{d} markdown_words not a positive int: {mw!r}"
+    print(f"live output matches {sys.argv[1]} on all stable fields (leader {live['leader']}); markdown_words positive ints (informational)")
+elif mode == "prospect":
+    assert live.get("audit") == sample.get("audit"), f"audit {live.get('audit')!r} != sample {sample.get('audit')!r}"
+    assert live.get("leader") == sample.get("leader"), f"leader {live.get('leader')!r} != sample {sample.get('leader')!r}"
+    assert live.get("failed_checks") == sample.get("failed_checks"), f"failed_checks {live.get('failed_checks')!r} != sample {sample.get('failed_checks')!r}"
+    assert len(live["prospects"]) == len(sample["prospects"]), f"prospects length {len(live['prospects'])} != {len(sample['prospects'])}"
+    for s_entry, l_entry in zip(sample["prospects"], live["prospects"]):
+        d = s_entry["domain"]
+        assert l_entry["domain"] == d, f"rank order: {l_entry['domain']} != {d}"
+        for k in ("email_score", "domain_score", "ai_score", "qualified", "signals"):
             assert l_entry.get(k) == s_entry.get(k), f"{d} field {k}: live {l_entry.get(k)!r} != sample {s_entry.get(k)!r}"
         mw = l_entry.get("markdown_words")
         assert isinstance(mw, int) and mw > 0, f"{d} markdown_words not a positive int: {mw!r}"
