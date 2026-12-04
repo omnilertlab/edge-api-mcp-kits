@@ -328,6 +328,128 @@ NODEEOF
   [ $? -ne 0 ] && FAIL=1
 fi
 
+# --- prospect-domain-audit workflow (same checks, twelve-call chain) ---
+# Fixed demo prospects (no webhook-body params — the recipe qualifies a
+# fixed prospect list), so the HTTP nodes carry fixed URLs, not webhook
+# body params — the structural check asserts the fixed demo URLs instead.
+WF="$RECIPES_DIR/prospect-domain-audit-n8n.json"
+[ -f "$WF" ] || { echo "FAIL: workflow missing: $WF"; exit 1; }
+
+python3 - "$WF" "$RECIPES_DIR/prospect-domain-audit.py" <<'PYEOF'
+import json, re, sys
+wf = json.load(open(sys.argv[1]))
+py = open(sys.argv[2]).read()
+
+nodes = wf["nodes"]
+names = [n["name"] for n in nodes]
+expected = ["Webhook",
+            "Verify Email Stripe", "Audit Domain Stripe",
+            "Audit AI Stripe", "Fetch Markdown Stripe",
+            "Verify Email Shopify", "Audit Domain Shopify",
+            "Audit AI Shopify", "Fetch Markdown Shopify",
+            "Verify Email Zoom", "Audit Domain Zoom",
+            "Audit AI Zoom", "Fetch Markdown Zoom",
+            "Qualify", "Respond to Webhook"]
+assert names == expected, f"node order {names} != {expected}"
+print("nodes: 15 in chain order:", " -> ".join(names))
+
+conns = wf["connections"]
+for a, b in zip(expected, expected[1:]):
+    nxt = [c["node"] for c in conns[a]["main"][0]]
+    assert nxt == [b], f"connection {a} -> {nxt}, expected [{b}]"
+print("connections: linear chain Webhook -> Respond to Webhook")
+
+http_nodes = [n for n in nodes if n["type"] == "n8n-nodes-base.httpRequest"]
+assert len(http_nodes) == 12, f"expected 12 HTTP nodes, got {len(http_nodes)}"
+py_paths = set(re.findall(r'"/v1/[^"]+"', py))
+for n in http_nodes:
+    url = n["parameters"]["url"]
+    m = re.match(r"(https://omnilert-(compliance|domain-trust|web-markdown)-api\.yazduniaca\.workers\.dev)(/v1/[^?]+)", url)
+    assert m, f"{n['name']}: unexpected base/path in {url}"
+    assert f'"{m.group(3)}"' in py_paths, f"{n['name']}: path {m.group(3)} not called by the Python recipe"
+    # Fixed demo URLs (no webhook-body params): the three prospects in
+    # the Python recipe must each appear once per endpoint.
+    assert "www.stripe.com" in url or "www.shopify.com" in url or "www.zoom.us" in url or "stripe.com" in url or "shopify.com" in url or "zoom.us" in url, f"{n['name']}: URL is not a demo prospect: {url}"
+    print(f"  {n['name']}: {m.group(3)} on {m.group(1).split('.')[0]} (fixed demo prospect)")
+print("http nodes: 12, all on live bases, paths match the Python recipe")
+
+qualify = next(n for n in nodes if n["name"] == "Qualify")
+code = qualify["parameters"]["jsCode"]
+for frag in ["email_score", "domain_score", "ai_score", "qualified",
+             "markdown_words", "signals", "llms_txt", "leader",
+             "failed_checks", "out.sort", "deliverabilityScore"]:
+    assert frag in code, f"Qualify code missing {frag!r}"
+print("qualify code: email/domain/ai scores, qualified flags, tie-break sort, leader + failed_checks present")
+
+webhook = next(n for n in nodes if n["name"] == "Webhook")
+assert webhook["parameters"]["path"] == "prospect-domain-audit"
+assert webhook["parameters"]["responseMode"] == "responseNode"
+respond = next(n for n in nodes if n["name"] == "Respond to Webhook")
+assert respond["parameters"]["respondWith"] == "json"
+print("webhook: POST prospect-domain-audit, responseNode + JSON respond")
+PYEOF
+[ $? -ne 0 ] && FAIL=1
+
+# Live run: fetch the twelve demo-prospect responses, then execute the
+# workflow's own Qualify jsCode against them in Node and compare the
+# stable fields with recipes/prospect-domain-audit-sample-output.json.
+if [ $FAIL -eq 0 ]; then
+node - "$WF" "$RECIPES_DIR/prospect-domain-audit-sample-output.json" <<'NODEEOF'
+const fs = require("fs");
+const wf = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const sample = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const code = wf.nodes.find(n => n.name === "Qualify").parameters.jsCode;
+
+const DT = "https://omnilert-domain-trust-api.yazduniaca.workers.dev";
+const WM = "https://omnilert-web-markdown-api.yazduniaca.workers.dev";
+const calls = [];
+for (const [site, domain, url, email] of [["Stripe", "stripe.com", "https://www.stripe.com", "hello@stripe.com"], ["Shopify", "shopify.com", "https://www.shopify.com", "hello@shopify.com"], ["Zoom", "zoom.us", "https://www.zoom.us", "hello@zoom.us"]]) {
+  const enc = encodeURIComponent(url);
+  calls.push([`Verify Email ${site}`, `${DT}/v1/email/verify?email=${encodeURIComponent(email)}`]);
+  calls.push([`Audit Domain ${site}`, `${DT}/v1/domain/audit?domain=${domain}`]);
+  calls.push([`Audit AI ${site}`, `${WM}/v1/ai-audit?url=${enc}`]);
+  calls.push([`Fetch Markdown ${site}`, `${WM}/v1/markdown?url=${enc}`]);
+}
+(async () => {
+  const live = {};
+  for (const [name, url] of calls) {
+    const r = await fetch(url, { headers: { "User-Agent": "OmniLertLab-verify-n8n/1.0" } });
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    live[name] = await r.json();
+    console.log(`live ${name}: HTTP ${r.status}`);
+  }
+  const $ = (name) => ({ first: () => ({ json: live[name] }) });
+  const run = new Function("$", code);
+  const out = run($)[0].json;
+  console.log("qualify node output:", JSON.stringify(out));
+  if (out.audit !== sample.audit) throw new Error(`audit ${out.audit} != ${sample.audit}`);
+  if (out.verdict !== sample.verdict) throw new Error(`verdict ${out.verdict} != ${sample.verdict}`);
+  if (out.leader !== sample.leader) throw new Error(`leader ${out.leader} != ${sample.leader}`);
+  if (JSON.stringify(out.failed_checks) !== JSON.stringify(sample.failed_checks)) throw new Error(`failed_checks ${JSON.stringify(out.failed_checks)} != ${JSON.stringify(sample.failed_checks)}`);
+  if (out.prospects.length !== sample.prospects.length) throw new Error(`prospects length ${out.prospects.length} != ${sample.prospects.length}`);
+  const canon = (o) => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  for (let i = 0; i < sample.prospects.length; i++) {
+    const s = sample.prospects[i], l = out.prospects[i];
+    for (const k of ["domain", "email_score", "domain_score", "ai_score", "qualified"]) {
+      if (JSON.stringify(l[k]) !== JSON.stringify(s[k])) {
+        throw new Error(`prospects[${i}] ${k}: qualify ${JSON.stringify(l[k])} != sample ${JSON.stringify(s[k])}`);
+      }
+    }
+    // Signals compared key-order-insensitively: the sample file stores
+    // keys alphabetically, the Qualify node emits them in recipe order.
+    if (canon(l.signals) !== canon(s.signals)) {
+      throw new Error(`prospects[${i}] signals: qualify ${JSON.stringify(l.signals)} != sample ${JSON.stringify(s.signals)}`);
+    }
+    if (!(Number.isInteger(l.markdown_words) && l.markdown_words > 0)) {
+      throw new Error(`prospects[${i}] markdown_words not a positive int: ${JSON.stringify(l.markdown_words)}`);
+    }
+  }
+  console.log("qualify output matches recipes/prospect-domain-audit-sample-output.json on all stable fields (leader " + out.leader + "); markdown_words positive ints (informational)");
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+NODEEOF
+  [ $? -ne 0 ] && FAIL=1
+fi
+
 if [ $FAIL -eq 0 ]; then
   echo "verify-n8n-workflows: PASS"
   exit 0
