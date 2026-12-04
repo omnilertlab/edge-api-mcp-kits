@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# verify-recipes.sh — run every recipe in github-monorepo/recipes/ live
+# against the Workers and assert the expected verdict + output shape.
+# Exit 0 only if every recipe passes with identical Python/Node output.
+# Comparison modes (per recipe):
+#   exact  — live output must equal the sample file byte-for-byte as JSON
+#            (supplier-onboarding: example.com markdown is a fixed 25 words)
+#   stable — the stable fields must equal the sample file; markdown_words
+#            is asserted to be a positive integer in both runs instead
+#            (customer-kyc: the Cloudflare homepage length drifts with
+#            every site update, so it is reported, not pinned)
+# Usage: bash scripts/verify-recipes.sh
+#   RECIPES_DIR env override exists so the failure branch is testable
+#   without touching the live recipes (copy the dir, break a base URL,
+#   point RECIPES_DIR at the copy, expect exit 1).
+set -u
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+RECIPES_DIR="${RECIPES_DIR:-$ROOT/github-monorepo/recipes}"
+FAIL=0
+
+cd "$RECIPES_DIR" || { echo "recipes dir missing: $RECIPES_DIR"; exit 1; }
+
+# name|mode|sample
+RECIPES="supplier-onboarding|exact|sample-output.json
+customer-kyc|stable|customer-kyc-sample-output.json"
+
+for spec in $RECIPES; do
+  name="${spec%%|*}"; rest="${spec#*|}"
+  mode="${rest%%|*}"; sample="${rest#*|}"
+  echo "--- $name.py ---"
+  python3 "$name.py" > "/tmp/verify-recipe-$name-py.json" 2>"/tmp/verify-recipe-$name-py.err"
+  PY_EXIT=$?
+  if [ $PY_EXIT -ne 0 ]; then
+    echo "FAIL: python recipe exit $PY_EXIT"; cat "/tmp/verify-recipe-$name-py.err"; FAIL=1; continue
+  else
+    echo "python: exit 0"
+  fi
+
+  echo "--- $name.mjs ---"
+  node "$name.mjs" > "/tmp/verify-recipe-$name-js.json" 2>"/tmp/verify-recipe-$name-js.err"
+  JS_EXIT=$?
+  if [ $JS_EXIT -ne 0 ]; then
+    echo "FAIL: node recipe exit $JS_EXIT"; cat "/tmp/verify-recipe-$name-js.err"; FAIL=1; continue
+  else
+    echo "node: exit 0"
+  fi
+
+  if diff -q "/tmp/verify-recipe-$name-py.json" "/tmp/verify-recipe-$name-js.json" >/dev/null; then
+    echo "python/node outputs identical"
+  else
+    echo "FAIL: python and node outputs differ"; diff "/tmp/verify-recipe-$name-py.json" "/tmp/verify-recipe-$name-js.json"; FAIL=1; continue
+  fi
+
+  python3 - "$RECIPES_DIR/$sample" "/tmp/verify-recipe-$name-py.json" "$mode" <<'PYEOF'
+import json, sys
+sample = json.load(open(sys.argv[1]))
+live = json.load(open(sys.argv[2]))
+mode = sys.argv[3]
+assert live["verdict"] == "PASS", f"live verdict {live['verdict']}"
+if mode == "exact":
+    assert live == sample, f"live output != {sys.argv[1]}: {live} vs {sample}"
+    print(f"live output matches {sys.argv[1]} exactly (verdict PASS)")
+else:
+    for k, v in sample.items():
+        assert live.get(k) == v, f"field {k}: live {live.get(k)!r} != sample {v!r}"
+    mw = live.get("markdown_words")
+    assert isinstance(mw, int) and mw > 0, f"markdown_words not a positive int: {mw!r}"
+    print(f"live output matches {sys.argv[1]} on all stable fields (verdict PASS); markdown_words={mw} (informational)")
+PYEOF
+  [ $? -ne 0 ] && FAIL=1
+done
+
+if [ $FAIL -eq 0 ]; then
+  echo "verify-recipes: PASS"
+  exit 0
+else
+  echo "verify-recipes: FAIL"
+  exit 1
+fi
