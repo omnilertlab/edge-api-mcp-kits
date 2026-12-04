@@ -5,10 +5,12 @@
 # Comparison modes (per recipe):
 #   exact  — live output must equal the sample file byte-for-byte as JSON
 #            (supplier-onboarding: example.com markdown is a fixed 25 words)
-#   stable — the stable fields must equal the sample file; markdown_words
-#            is asserted to be a positive integer in both runs instead
-#            (customer-kyc: the Cloudflare homepage length drifts with
-#            every site update, so it is reported, not pinned)
+#   benchmark — the ranking's stable fields (leader, per-site ai_score,
+#            domain_score, signals) must equal the sample file, in rank
+#            order; each markdown_words is asserted to be a positive
+#            integer in both runs instead (competitor-ai-benchmark: the
+#            homepages' lengths drift with every site update, so they are
+#            reported, not pinned)
 # Usage: bash scripts/verify-recipes.sh
 #   RECIPES_DIR env override exists so the failure branch is testable
 #   without touching the live recipes (copy the dir, break a base URL,
@@ -22,7 +24,8 @@ cd "$RECIPES_DIR" || { echo "recipes dir missing: $RECIPES_DIR"; exit 1; }
 
 # name|mode|sample
 RECIPES="supplier-onboarding|exact|sample-output.json
-customer-kyc|stable|customer-kyc-sample-output.json"
+customer-kyc|stable|customer-kyc-sample-output.json
+competitor-ai-benchmark|benchmark|competitor-ai-benchmark-sample-output.json"
 
 for spec in $RECIPES; do
   name="${spec%%|*}"; rest="${spec#*|}"
@@ -60,6 +63,18 @@ assert live["verdict"] == "PASS", f"live verdict {live['verdict']}"
 if mode == "exact":
     assert live == sample, f"live output != {sys.argv[1]}: {live} vs {sample}"
     print(f"live output matches {sys.argv[1]} exactly (verdict PASS)")
+elif mode == "benchmark":
+    assert live.get("benchmark") == sample.get("benchmark"), f"benchmark {live.get('benchmark')!r} != sample {sample.get('benchmark')!r}"
+    assert live.get("leader") == sample.get("leader"), f"leader {live.get('leader')!r} != sample {sample.get('leader')!r}"
+    assert len(live["ranking"]) == len(sample["ranking"]), f"ranking length {len(live['ranking'])} != {len(sample['ranking'])}"
+    for s_entry, l_entry in zip(sample["ranking"], live["ranking"]):
+        d = s_entry["domain"]
+        assert l_entry["domain"] == d, f"rank order: {l_entry['domain']} != {d}"
+        for k in ("ai_score", "domain_score", "signals"):
+            assert l_entry.get(k) == s_entry.get(k), f"{d} field {k}: live {l_entry.get(k)!r} != sample {s_entry.get(k)!r}"
+        mw = l_entry.get("markdown_words")
+        assert isinstance(mw, int) and mw > 0, f"{d} markdown_words not a positive int: {mw!r}"
+    print(f"live output matches {sys.argv[1]} on all stable fields (leader {live['leader']}); markdown_words positive ints (informational)")
 else:
     for k, v in sample.items():
         assert live.get(k) == v, f"field {k}: live {live.get(k)!r} != sample {v!r}"

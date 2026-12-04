@@ -34,9 +34,85 @@ domain `google.com`). Expected output is in
 Set `OMNILERT_API_KEY` for a paid plan. Base URLs can be overridden for
 testing via `COMPLIANCE_BASE` / `DOMAIN_TRUST_BASE` / `WEB_MARKDOWN_BASE`.
 
-Both Python recipes retry transient transport errors (`RemoteDisconnected`
+All three Python recipes retry transient transport errors (`RemoteDisconnected`
 / `IncompleteRead`, up to 5 attempts with backoff) — some egress paths
 drop large responses mid-body; HTTP errors are never retried.
+
+## Competitor AI-readiness benchmark
+
+[`competitor-ai-benchmark.py`](competitor-ai-benchmark.py) /
+[`competitor-ai-benchmark.mjs`](competitor-ai-benchmark.mjs) — rank three
+rival homepages by AI-readiness in nine live calls (Web Markdown +
+Domain Trust), three per site:
+
+1. Audit the site's AI-readiness: llms.txt, robots.txt, JSON-LD,
+   Open Graph, Schema.org (Web Markdown)
+2. Audit the site's domain (Domain Trust)
+3. Fetch the site's homepage as Markdown (Web Markdown)
+
+The output is a ranking, not a gate: sites are ordered by AI-readiness
+score descending, with domain trust score as the tie-break, and the
+`leader` is the first ranked site. `verdict` is always `PASS` when the
+ranking was produced; the recipe always exits 0. The Markdown word
+counts are reported but not pinned — a homepage's length moves with
+every site update.
+
+```bash
+python3 competitor-ai-benchmark.py
+node competitor-ai-benchmark.mjs
+```
+
+Demo set is three public CDN/security vendors — Cloudflare, Akamai,
+Fastly. Expected output is in
+[`competitor-ai-benchmark-sample-output.json`](competitor-ai-benchmark-sample-output.json)
+— leader Fastly (AI 100, domain 90), then Cloudflare (AI 100, domain
+75 — the tie-break), then Akamai (AI 70, domain 80; the only one of the
+three with no llms.txt).
+
+## Competitor AI-readiness benchmark — n8n
+
+[`competitor-ai-benchmark-n8n.json`](competitor-ai-benchmark-n8n.json) is
+the same nine-call chain as an importable n8n workflow: `Webhook`
+(POST `competitor-ai-benchmark`) → per site, Audit AI → Audit Domain →
+Fetch Markdown (Cloudflare, Akamai, Fastly in that order) → `Rank`
+(Code node, same ranking rules and tie-break as the Python/Node
+recipes) → Respond to Webhook (JSON ranking). The demo sites are fixed
+— unlike the other two workflows the HTTP nodes carry fixed URLs, not
+webhook-body params. Import it in n8n via Workflows → Import from File;
+no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-n8n-workflows.sh` (repo root): it
+asserts the 12-node linear chain, cross-checks all nine HTTP paths
+against `competitor-ai-benchmark.py`, then executes the workflow's own
+Rank code in Node against the nine live API responses — output must
+match `competitor-ai-benchmark-sample-output.json` on all stable fields
+(leader Fastly; per-site AI/domain scores and signal flags;
+`markdown_words` asserted to be positive integers, not pinned).
+
+## Competitor AI-readiness benchmark — Make
+
+[`competitor-ai-benchmark-make.json`](competitor-ai-benchmark-make.json)
+is the same nine-call chain as an importable Make scenario blueprint:
+Custom Webhook (`competitor-ai-benchmark`) → nine HTTP modules (GET,
+`parseResponse`) → `Rank` (Set multiple variables). Make has no Code
+node and no arrays, so the ranking is nine per-site scalars
+(`ai_score_<site>`, `domain_score_<site>`, `markdown_words_<site>`)
+plus a `leader` variable whose nested-`if` formula implements the
+(AI score, domain score) lexicographic max, and a `verdict` of `PASS`.
+Per-site signal flags live only in the code recipes and n8n — Make
+cannot express nested objects. Import it in Make via Scenarios →
+Import Blueprint (JSON); no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-make-workflows.sh` (repo root): it
+asserts the 11-module linear chain, cross-checks all nine HTTP paths
+against `competitor-ai-benchmark.py`, then evaluates the scenario's own
+SetVariables formulas with a small Make-formula interpreter in Node
+against the nine live API responses — output must match
+`competitor-ai-benchmark-sample-output.json` on all stable fields
+(leader Fastly; per-site AI/domain scores; `markdown_words` asserted
+to be positive integers, not pinned). Honest limit: not imported into
+a real Make account, so webhook / SetVariables runtime behaviour is
+untested, same as the n8n workflow before it.
 
 ## Customer KYC
 

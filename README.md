@@ -94,7 +94,24 @@ Same chain as an importable n8n workflow
 Make scenario
 ([`recipes/customer-kyc-make.json`](recipes/customer-kyc-make.json)) —
 five calls, 50/50/50 score thresholds, demo customer Cloudflare, Inc.
-(verdict `PASS`, email 85, domain 75, AI-readiness 100). See
+(verdict `PASS`, email 85, domain 75, AI-readiness 100).
+
+Third recipe: **competitor AI-readiness benchmark** — rank three rival
+homepages (Cloudflare, Akamai, Fastly) by AI-readiness score, domain
+trust as the tie-break, in nine live calls. Python + Node, same free
+tier:
+
+```bash
+python3 recipes/competitor-ai-benchmark.py
+node recipes/competitor-ai-benchmark.mjs
+```
+
+Same chain as an importable n8n workflow
+([`recipes/competitor-ai-benchmark-n8n.json`](recipes/competitor-ai-benchmark-n8n.json))
+and Make scenario
+([`recipes/competitor-ai-benchmark-make.json`](recipes/competitor-ai-benchmark-make.json)) —
+leader Fastly (AI 100, domain 90), then Cloudflare (AI 100, domain 75),
+then Akamai (AI 70, domain 80; no llms.txt). See
 [`recipes/README.md`](recipes/README.md) for the full recipe docs.
 
 ## Connect all three at once

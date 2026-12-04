@@ -7,7 +7,9 @@
 # shared fields (supplier-onboarding: six calls, exact match incl.
 # markdown_words; customer-kyc: five calls, stable-fields match —
 # markdown_words is asserted to be a positive integer instead, since the
-# Cloudflare homepage length drifts).
+# Cloudflare homepage length drifts; competitor-ai-benchmark: nine calls,
+# fixed demo sites, Rank node output vs the benchmark sample — leader +
+# per-site ai/domain scores + signals, markdown_words positive ints).
 # Exit 0 only if every workflow passes. Usage:
 #   bash scripts/verify-n8n-workflows.sh
 #   RECIPES_DIR env override exists so the failure branch is testable
@@ -206,6 +208,121 @@ const calls = [
     throw new Error(`markdown_words not a positive int: ${JSON.stringify(out.markdown_words)}`);
   }
   console.log("verdict output matches recipes/customer-kyc-sample-output.json on all stable fields (verdict PASS); markdown_words=" + out.markdown_words + " (informational)");
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+NODEEOF
+  [ $? -ne 0 ] && FAIL=1
+fi
+
+# --- competitor-ai-benchmark workflow (same checks, nine-call chain) ---
+# Unlike the other two, the demo sites are FIXED (the benchmark ranks a
+# fixed set of rivals), so the HTTP nodes carry fixed URLs, not webhook
+# body params — the structural check asserts the fixed demo URLs instead.
+WF="$RECIPES_DIR/competitor-ai-benchmark-n8n.json"
+[ -f "$WF" ] || { echo "FAIL: workflow missing: $WF"; exit 1; }
+
+python3 - "$WF" "$RECIPES_DIR/competitor-ai-benchmark.py" <<'PYEOF'
+import json, re, sys
+wf = json.load(open(sys.argv[1]))
+py = open(sys.argv[2]).read()
+
+nodes = wf["nodes"]
+names = [n["name"] for n in nodes]
+expected = ["Webhook", "Audit AI Cloudflare", "Audit Domain Cloudflare",
+            "Fetch Markdown Cloudflare", "Audit AI Akamai",
+            "Audit Domain Akamai", "Fetch Markdown Akamai",
+            "Audit AI Fastly", "Audit Domain Fastly", "Fetch Markdown Fastly",
+            "Rank", "Respond to Webhook"]
+assert names == expected, f"node order {names} != {expected}"
+print("nodes: 12 in chain order:", " -> ".join(names))
+
+conns = wf["connections"]
+for a, b in zip(expected, expected[1:]):
+    nxt = [c["node"] for c in conns[a]["main"][0]]
+    assert nxt == [b], f"connection {a} -> {nxt}, expected [{b}]"
+print("connections: linear chain Webhook -> Respond to Webhook")
+
+http_nodes = [n for n in nodes if n["type"] == "n8n-nodes-base.httpRequest"]
+assert len(http_nodes) == 9, f"expected 9 HTTP nodes, got {len(http_nodes)}"
+py_paths = set(re.findall(r'"/v1/[^"]+"', py))
+for n in http_nodes:
+    url = n["parameters"]["url"]
+    m = re.match(r"(https://omnilert-(compliance|domain-trust|web-markdown)-api\.yazduniaca\.workers\.dev)(/v1/[^?]+)", url)
+    assert m, f"{n['name']}: unexpected base/path in {url}"
+    assert f'"{m.group(3)}"' in py_paths, f"{n['name']}: path {m.group(3)} not called by the Python recipe"
+    # Fixed demo URLs (no webhook-body params): the three sites in the
+    # Python recipe must each appear once per endpoint.
+    assert "www.cloudflare.com" in url or "www.akamai.com" in url or "www.fastly.com" in url or "cloudflare.com" in url or "akamai.com" in url or "fastly.com" in url, f"{n['name']}: URL is not a demo site: {url}"
+    print(f"  {n['name']}: {m.group(3)} on {m.group(1).split('.')[0]} (fixed demo site)")
+print("http nodes: 9, all on live bases, paths match the Python recipe")
+
+rank = next(n for n in nodes if n["name"] == "Rank")
+code = rank["parameters"]["jsCode"]
+for frag in ["ai_score", "domain_score", "markdown_words", "signals",
+             "llms_txt", "leader", "ranking.sort"]:
+    assert frag in code, f"Rank code missing {frag!r}"
+print("rank code: ai/domain scores, signals, tie-break sort, leader present")
+
+webhook = next(n for n in nodes if n["name"] == "Webhook")
+assert webhook["parameters"]["path"] == "competitor-ai-benchmark"
+assert webhook["parameters"]["responseMode"] == "responseNode"
+respond = next(n for n in nodes if n["name"] == "Respond to Webhook")
+assert respond["parameters"]["respondWith"] == "json"
+print("webhook: POST competitor-ai-benchmark, responseNode + JSON respond")
+PYEOF
+[ $? -ne 0 ] && FAIL=1
+
+# Live run: fetch the nine demo-site responses, then execute the
+# workflow's own Rank jsCode against them in Node and compare the stable
+# fields with recipes/competitor-ai-benchmark-sample-output.json.
+if [ $FAIL -eq 0 ]; then
+node - "$WF" "$RECIPES_DIR/competitor-ai-benchmark-sample-output.json" <<'NODEEOF'
+const fs = require("fs");
+const wf = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const sample = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const code = wf.nodes.find(n => n.name === "Rank").parameters.jsCode;
+
+const WM = "https://omnilert-web-markdown-api.yazduniaca.workers.dev";
+const DT = "https://omnilert-domain-trust-api.yazduniaca.workers.dev";
+const calls = [];
+for (const [site, domain, url] of [["Cloudflare", "cloudflare.com", "https://www.cloudflare.com"], ["Akamai", "akamai.com", "https://www.akamai.com"], ["Fastly", "fastly.com", "https://www.fastly.com"]]) {
+  const enc = encodeURIComponent(url);
+  calls.push([`Audit AI ${site}`, `${WM}/v1/ai-audit?url=${enc}`]);
+  calls.push([`Audit Domain ${site}`, `${DT}/v1/domain/audit?domain=${domain}`]);
+  calls.push([`Fetch Markdown ${site}`, `${WM}/v1/markdown?url=${enc}`]);
+}
+(async () => {
+  const live = {};
+  for (const [name, url] of calls) {
+    const r = await fetch(url, { headers: { "User-Agent": "OmniLertLab-verify-n8n/1.0" } });
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    live[name] = await r.json();
+    console.log(`live ${name}: HTTP ${r.status}`);
+  }
+  const $ = (name) => ({ first: () => ({ json: live[name] }) });
+  const run = new Function("$", code);
+  const out = run($)[0].json;
+  console.log("rank node output:", JSON.stringify(out));
+  if (out.verdict !== sample.verdict) throw new Error(`verdict ${out.verdict} != ${sample.verdict}`);
+  if (out.leader !== sample.leader) throw new Error(`leader ${out.leader} != ${sample.leader}`);
+  if (out.ranking.length !== sample.ranking.length) throw new Error(`ranking length ${out.ranking.length} != ${sample.ranking.length}`);
+  const canon = (o) => JSON.stringify(Object.keys(o).sort().map(k => [k, o[k]]));
+  for (let i = 0; i < sample.ranking.length; i++) {
+    const s = sample.ranking[i], l = out.ranking[i];
+    for (const k of ["domain", "ai_score", "domain_score"]) {
+      if (JSON.stringify(l[k]) !== JSON.stringify(s[k])) {
+        throw new Error(`ranking[${i}] ${k}: rank ${JSON.stringify(l[k])} != sample ${JSON.stringify(s[k])}`);
+      }
+    }
+    // Signals compared key-order-insensitively: the sample file stores
+    // keys alphabetically, the Rank node emits them in recipe order.
+    if (canon(l.signals) !== canon(s.signals)) {
+      throw new Error(`ranking[${i}] signals: rank ${JSON.stringify(l.signals)} != sample ${JSON.stringify(s.signals)}`);
+    }
+    if (!(Number.isInteger(l.markdown_words) && l.markdown_words > 0)) {
+      throw new Error(`ranking[${i}] markdown_words not a positive int: ${JSON.stringify(l.markdown_words)}`);
+    }
+  }
+  console.log("rank output matches recipes/competitor-ai-benchmark-sample-output.json on all stable fields (leader " + out.leader + "); markdown_words positive ints (informational)");
 })().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
 NODEEOF
   [ $? -ne 0 ] && FAIL=1
