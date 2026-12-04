@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # verify-make-workflows.sh — validate every Make scenario in
 # github-monorepo/recipes/ structurally AND run its Verdict logic live.
-# The cross-product scenario's Verdict (Set multiple variables) formulas
+# Each cross-product scenario's Verdict (Set multiple variables) formulas
 # are evaluated by a small Make-formula interpreter in Node against the
-# six live API responses for the demo supplier; the verdict + scores must
-# match recipes/sample-output.json on the shared fields (Make has no Code
+# live API responses for its demo subject; the verdict + scores must
+# match its sample-output.json on the shared fields (Make has no Code
 # node, so the failed_checks list the n8n Verdict emits is not produced
-# here — the eight scalar fields carry the same PASS/FAIL rules).
+# here — the scalar fields carry the same PASS/FAIL rules).
+# Supplier-onboarding: six calls, exact match incl. markdown_words.
+# Customer-kyc: five calls, stable-fields match — markdown_words is
+# asserted to be a positive integer instead (homepage length drifts).
 # Exit 0 only if every workflow passes. Usage:
 #   bash scripts/verify-make-workflows.sh
 #   RECIPES_DIR env override exists so the failure branch is testable
@@ -193,6 +196,184 @@ const calls = [
     }
   }
   console.log("verdict output matches recipes/sample-output.json on all shared fields (verdict PASS)");
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+NODEEOF
+  [ $? -ne 0 ] && FAIL=1
+fi
+
+# --- customer-kyc scenario (same checks, five-call chain) ---
+WF="$RECIPES_DIR/customer-kyc-make.json"
+[ -f "$WF" ] || { echo "FAIL: scenario missing: $WF"; exit 1; }
+
+python3 - "$WF" "$RECIPES_DIR/customer-kyc.py" <<'PYEOF'
+import json, re, sys
+wf = json.load(open(sys.argv[1]))
+py = open(sys.argv[2]).read()
+
+flow = wf["flow"]
+modules = [m["module"] for m in flow]
+expected = ["gateway:CustomWebHook"] + ["http:ActionSendData"] * 5 + ["util:SetVariables"]
+assert modules == expected, f"module chain {modules} != {expected}"
+ids = [m["id"] for m in flow]
+assert ids == list(range(1, 8)), f"module ids {ids} != 1..7"
+print("modules: 7 in chain order: webhook -> 5x HTTP -> SetVariables (Verdict)")
+
+http_mods = [m for m in flow if m["module"] == "http:ActionSendData"]
+assert len(http_mods) == 5, f"expected 5 HTTP modules, got {len(http_mods)}"
+py_paths = set(re.findall(r'"/v1/[^"]+"', py))
+for m in http_mods:
+    url = m["parameters"]["url"]
+    assert m["parameters"]["method"] == "GET", f"module {m['id']}: not GET"
+    assert m["parameters"].get("parseResponse") is True, f"module {m['id']}: parseResponse not true"
+    mm = re.match(r"(https://omnilert-(compliance|domain-trust|web-markdown)-api\.yazduniaca\.workers\.dev)(/v1/[^?]+)", url)
+    assert mm, f"module {m['id']}: unexpected base/path in {url}"
+    assert f'"{mm.group(3)}"' in py_paths, f"module {m['id']}: path {mm.group(3)} not called by the Python recipe"
+    assert "{{1.body." in url, f"module {m['id']}: URL does not read the webhook body"
+    print(f"  module {m['id']}: {mm.group(3)} on {mm.group(1).split('.')[0]} (body-driven)")
+
+hook = next(m for m in flow if m["module"] == "gateway:CustomWebHook")
+assert hook["parameters"]["hook"] == "customer-kyc"
+print("webhook: CustomWebHook customer-kyc")
+
+verdict = next(m for m in flow if m["module"] == "util:SetVariables")
+variables = {v["name"]: v["value"] for v in verdict["parameters"]["variables"]}
+expected_vars = {
+    "sanctions_matches": "{{length(2.data.matches)}}",
+    "email_score": "{{ifempty(3.data.deliverabilityScore; 3.data.score)}}",
+    "domain_score": "{{4.data.score}}",
+    "ai_score": "{{6.data.score}}",
+    "markdown_words": "{{5.data.wordCount}}",
+}
+assert set(variables) == set(expected_vars) | {"verdict"}, f"verdict variables {sorted(variables)}"
+for k, v in expected_vars.items():
+    assert variables[k] == v, f"variable {k}: {variables[k]!r} != {v!r}"
+v = variables["verdict"]
+for frag in ["length(2.data.matches) = 0",
+             "ifempty(3.data.deliverabilityScore; 3.data.score) >= 50",
+             "4.data.score >= 50", "6.data.score >= 50", '"PASS"', '"FAIL"']:
+    assert frag in v, f"verdict formula missing {frag!r}"
+print("verdict variables: 6 scalars, thresholds 50/50/50, deliverabilityScore fallback, PASS/FAIL")
+PYEOF
+[ $? -ne 0 ] && FAIL=1
+
+# Live run: fetch the five demo-customer responses, then evaluate the
+# scenario's own SetVariables formulas against them in Node and compare
+# the stable fields with recipes/customer-kyc-sample-output.json.
+if [ $FAIL -eq 0 ]; then
+node - "$WF" "$RECIPES_DIR/customer-kyc-sample-output.json" <<'NODEEOF'
+const fs = require("fs");
+const wf = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const sample = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const vars = wf.flow.find(m => m.module === "util:SetVariables").parameters.variables;
+
+// Minimal Make-formula evaluator: supports only the constructs this
+// scenario uses — if(), and(), length(), ifempty(), module refs
+// (N.data.path), comparisons (=, !=, >=, <=, >, <), numbers, booleans
+// and double-quoted strings. Anything else throws, so a future formula
+// edit that outgrows the evaluator fails loudly instead of silently.
+function splitTop(s, sep) {
+  const parts = []; let depth = 0, inStr = false, cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (!inStr) {
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (c === sep && depth === 0) { parts.push(cur); cur = ""; continue; }
+    }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts;
+}
+function findTopOp(s) {
+  let depth = 0, inStr = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (inStr) continue;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth === 0) {
+      for (const op of [">=", "<=", "!=", "=", ">", "<"]) {
+        if (s.startsWith(op, i)) return [i, op];
+      }
+    }
+  }
+  return null;
+}
+function evalExpr(expr, ctx) {
+  const s = expr.trim();
+  const opAt = findTopOp(s);
+  if (opAt) {
+    const [i, op] = opAt;
+    const a = evalExpr(s.slice(0, i), ctx);
+    const b = evalExpr(s.slice(i + op.length), ctx);
+    if (op === "=") return JSON.stringify(a) === JSON.stringify(b);
+    if (op === "!=") return JSON.stringify(a) !== JSON.stringify(b);
+    if (op === ">=") return a >= b;
+    if (op === "<=") return a <= b;
+    if (op === ">") return a > b;
+    if (op === "<") return a < b;
+  }
+  const fn = s.match(/^([a-z]+)\((.*)\)$/s);
+  if (fn) {
+    const args = splitTop(fn[2], ";").map(a => evalExpr(a, ctx));
+    switch (fn[1]) {
+      case "if": if (args.length !== 3) throw new Error("if() needs 3 args"); return args[0] ? args[1] : args[2];
+      case "and": return args.every(Boolean);
+      case "length": if (!Array.isArray(args[0]) && typeof args[0] !== "string") throw new Error("length() on non-array"); return args[0].length;
+      case "ifempty": if (args.length !== 2) throw new Error("ifempty() needs 2 args"); return (args[0] === null || args[0] === undefined || args[0] === "") ? args[1] : args[0];
+      default: throw new Error(`unsupported function ${fn[1]}()`);
+    }
+  }
+  if (/^".*"$/.test(s)) return JSON.parse(s);
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  if (s === "true") return true;
+  if (s === "false") return false;
+  const ref = s.match(/^(\d+)\.data((?:\.[A-Za-z0-9_]+)+)$/);
+  if (ref) {
+    let v = ctx[Number(ref[1])];
+    if (!v || v.data === undefined) throw new Error(`no data for module ${ref[1]}`);
+    for (const k of ref[2].slice(1).split(".")) v = v.data[k];
+    return v;
+  }
+  throw new Error(`cannot evaluate formula fragment: ${s}`);
+}
+
+const calls = [
+  [2, "Screen Sanctions", "https://omnilert-compliance-api.yazduniaca.workers.dev/v1/sanctions/screen?name=Alex%20Example"],
+  [3, "Verify Email", "https://omnilert-domain-trust-api.yazduniaca.workers.dev/v1/email/verify?email=hello%40cloudflare.com"],
+  [4, "Audit Domain", "https://omnilert-domain-trust-api.yazduniaca.workers.dev/v1/domain/audit?domain=cloudflare.com"],
+  [5, "Fetch Markdown", "https://omnilert-web-markdown-api.yazduniaca.workers.dev/v1/markdown?url=https%3A%2F%2Fwww.cloudflare.com"],
+  [6, "Audit AI Readiness", "https://omnilert-web-markdown-api.yazduniaca.workers.dev/v1/ai-audit?url=https%3A%2F%2Fwww.cloudflare.com"],
+];
+(async () => {
+  const live = {};
+  for (const [id, name, url] of calls) {
+    const r = await fetch(url, { headers: { "User-Agent": "OmniLertLab-verify-make/1.0" } });
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    live[id] = await r.json();
+    console.log(`live ${name}: HTTP ${r.status}`);
+  }
+  const out = {};
+  for (const { name, value } of vars) {
+    const m = value.match(/^\{\{(.*)\}\}$/s);
+    if (!m) throw new Error(`variable ${name}: value is not a {{formula}}`);
+    out[name] = evalExpr(m[1], live);
+  }
+  console.log("verdict variables output:", JSON.stringify(out));
+  const shared = ["verdict", "sanctions_matches", "email_score",
+    "domain_score", "ai_score"];
+  for (const k of shared) {
+    if (JSON.stringify(out[k]) !== JSON.stringify(sample[k])) {
+      throw new Error(`field ${k}: verdict ${JSON.stringify(out[k])} != sample ${JSON.stringify(sample[k])}`);
+    }
+  }
+  if (!(Number.isInteger(out.markdown_words) && out.markdown_words > 0)) {
+    throw new Error(`markdown_words not a positive int: ${JSON.stringify(out.markdown_words)}`);
+  }
+  console.log("verdict output matches recipes/customer-kyc-sample-output.json on all stable fields (verdict PASS); markdown_words=" + out.markdown_words + " (informational)");
 })().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
 NODEEOF
   [ $? -ne 0 ] && FAIL=1

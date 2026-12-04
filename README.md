@@ -79,6 +79,24 @@ PASS/FAIL rules, 50/50 thresholds). Verified live by
 formulas against the six live API responses; must match
 `sample-output.json`).
 
+Second recipe: **customer KYC** — screen the contact against sanctions,
+verify the email, audit the domain, fetch the website as Markdown and
+audit its AI-readiness, one `PASS`/`FAIL` verdict. Python + Node, same
+free tier:
+
+```bash
+python3 recipes/customer-kyc.py
+node recipes/customer-kyc.mjs
+```
+
+Same chain as an importable n8n workflow
+([`recipes/customer-kyc-n8n.json`](recipes/customer-kyc-n8n.json)) and
+Make scenario
+([`recipes/customer-kyc-make.json`](recipes/customer-kyc-make.json)) —
+five calls, 50/50/50 score thresholds, demo customer Cloudflare, Inc.
+(verdict `PASS`, email 85, domain 75, AI-readiness 100). See
+[`recipes/README.md`](recipes/README.md) for the full recipe docs.
+
 ## Connect all three at once
 
 One copy-paste wires all three servers into your MCP client —
