@@ -34,6 +34,83 @@ domain `google.com`). Expected output is in
 Set `OMNILERT_API_KEY` for a paid plan. Base URLs can be overridden for
 testing via `COMPLIANCE_BASE` / `DOMAIN_TRUST_BASE` / `WEB_MARKDOWN_BASE`.
 
+Both Python recipes retry transient transport errors (`RemoteDisconnected`
+/ `IncompleteRead`, up to 5 attempts with backoff) — some egress paths
+drop large responses mid-body; HTTP errors are never retried.
+
+## Customer KYC
+
+[`customer-kyc.py`](customer-kyc.py) /
+[`customer-kyc.mjs`](customer-kyc.mjs) — run a lightweight KYC check on a
+new customer in five live calls:
+
+1. Screen the contact name against OFAC SDN / EU sanctions (Compliance)
+2. Verify the customer's email deliverability (Domain Trust)
+3. Audit the customer's domain (Domain Trust)
+4. Fetch the customer's website as Markdown (Web Markdown)
+5. Audit the website's AI-readiness: llms.txt, robots.txt, JSON-LD,
+   Open Graph, Schema.org (Web Markdown)
+
+Verdict is `PASS` only when there are no sanctions matches, email score
+≥ 50, domain score ≥ 50 and AI-readiness score ≥ 50; otherwise `FAIL`
+with the failing checks named. Exit code 0 on PASS, 1 on FAIL. The
+Markdown word count is reported but not gated — a homepage's length
+moves with every site update.
+
+```bash
+python3 customer-kyc.py
+node customer-kyc.mjs
+```
+
+Demo customer is Cloudflare, Inc. (public company; the contact name is a
+placeholder — `Alex Example` returns 0 sanctions matches). Expected
+output is in [`customer-kyc-sample-output.json`](customer-kyc-sample-output.json)
+— verdict `PASS`, email score 85, domain score 75, AI-readiness 100.
+
+## Customer KYC — n8n
+
+[`customer-kyc-n8n.json`](customer-kyc-n8n.json) is the same five-call
+chain as an importable n8n workflow: `Webhook` (POST `customer-kyc`,
+body fields `contact_name`, `email`, `domain`, `website` — demo-customer
+defaults when omitted) → Screen Sanctions → Verify Email → Audit Domain
+→ Fetch Markdown → Audit AI Readiness → `Verdict` (Code node, same
+PASS/FAIL rules and 50/50/50 score thresholds as the Python/Node
+recipes, including the `deliverabilityScore` fallback) → Respond to
+Webhook (JSON verdict). Import it in n8n via Workflows → Import from
+File; no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-n8n-workflows.sh` (repo root): it
+asserts the 8-node linear chain, cross-checks all five HTTP paths
+against `customer-kyc.py`, then executes the workflow's own Verdict code
+in Node against the five live API responses — output must match
+`customer-kyc-sample-output.json` on all stable fields (verdict `PASS`;
+`markdown_words` asserted to be a positive integer, not pinned).
+
+## Customer KYC — Make
+
+[`customer-kyc-make.json`](customer-kyc-make.json) is the same five-call
+chain as an importable Make scenario blueprint: Custom Webhook
+(`customer-kyc`, body fields `contact_name`, `email`, `domain`,
+`website` — demo-customer defaults when omitted) → five HTTP modules
+(GET, `parseResponse`) → `Verdict` (Set multiple variables, same
+PASS/FAIL rules and 50/50/50 score thresholds as the Python/Node recipes,
+including the `deliverabilityScore` fallback). Make has no Code node, so
+the verdict is six scalar variables (`verdict`, `sanctions_matches`,
+`email_score`, `domain_score`, `ai_score`, `markdown_words`) instead of
+the n8n Code node's `failed_checks` list — derive the failing checks
+from the scalars. Import it in Make via Scenarios → Import Blueprint
+(JSON); no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-make-workflows.sh` (repo root): it
+asserts the 7-module linear chain, cross-checks all five HTTP paths
+against `customer-kyc.py`, then evaluates the scenario's own Verdict
+formulas with a small Make-formula interpreter in Node against the five
+live API responses — output must match
+`customer-kyc-sample-output.json` on all stable fields (verdict `PASS`).
+Honest limit: not imported into a real Make account, so webhook /
+SetVariables runtime behaviour is untested, same as the n8n workflow
+before it.
+
 ## Supplier onboarding — n8n
 
 [`supplier-onboarding-n8n.json`](supplier-onboarding-n8n.json) is the same

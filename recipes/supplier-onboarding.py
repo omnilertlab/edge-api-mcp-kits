@@ -19,8 +19,11 @@ No third-party dependencies: standard library only.
 Base URLs can be overridden for testing via COMPLIANCE_BASE /
 DOMAIN_TRUST_BASE / WEB_MARKDOWN_BASE.
 """
+import http.client
 import json
 import os
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -60,8 +63,20 @@ def call(base, path, params=None):
     api_key = os.environ.get("OMNILERT_API_KEY")
     if api_key:
         req.add_header("Authorization", f"Bearer {api_key}")
-    with urllib.request.urlopen(req, timeout=20) as resp:
-        return json.load(resp)
+    # Transient transport drops (RemoteDisconnected / IncompleteRead) happen
+    # on some egress paths — observed live 2026-12-04, every call succeeds
+    # within a few attempts. Retry only transport errors, never HTTP errors.
+    last_err = None
+    for attempt, wait in enumerate([0, 3, 6, 12, 24]):
+        if wait:
+            time.sleep(wait)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                return json.load(resp)
+        except (urllib.error.URLError, http.client.RemoteDisconnected,
+                http.client.IncompleteRead) as e:
+            last_err = e
+    raise last_err
 
 
 def main():
