@@ -71,6 +71,14 @@ verdict back as JSON. Verified live by
 `scripts/verify-n8n-workflows.sh` (runs the workflow's own Verdict code
 against the six live API responses; must match `sample-output.json`).
 
+Same chain as an importable Make scenario:
+[`recipes/supplier-onboarding-make.json`](recipes/supplier-onboarding-make.json)
+— Custom Webhook → six HTTP modules → Set Variables verdict (same
+PASS/FAIL rules, 50/50 thresholds). Verified live by
+`scripts/verify-make-workflows.sh` (evaluates the scenario's own Verdict
+formulas against the six live API responses; must match
+`sample-output.json`).
+
 ## Connect all three at once
 
 One copy-paste wires all three servers into your MCP client —
@@ -128,9 +136,9 @@ Each Worker serves a machine-readable OpenAPI 3.1 spec at `/openapi.json`:
 - https://omnilert-domain-trust-api.yazduniaca.workers.dev/openapi.json
 - https://omnilert-web-markdown-api.yazduniaca.workers.dev/openapi.json
 
-## Status notes (2026-11-30)
+## Status notes (2026-12-04)
 
-- Compliance sanctions screening serves **25,932 live entities** (19,629
+- Compliance sanctions screening serves **25,933 live entities** (19,630
   OFAC SDN + 6,303 EU consolidated list) from Cloudflare D1, synced daily.
 - EU VAT validation checks the official VIES service live (REST API first,
   SOAP fallback), with structural-only fallback only when VIES is

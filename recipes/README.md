@@ -33,3 +33,46 @@ domain `google.com`). Expected output is in
 
 Set `OMNILERT_API_KEY` for a paid plan. Base URLs can be overridden for
 testing via `COMPLIANCE_BASE` / `DOMAIN_TRUST_BASE` / `WEB_MARKDOWN_BASE`.
+
+## Supplier onboarding — n8n
+
+[`supplier-onboarding-n8n.json`](supplier-onboarding-n8n.json) is the same
+six-call chain as an importable n8n workflow: `Webhook` (POST
+`supplier-onboarding`, body fields `contact_name`, `vat_number`, `iban`,
+`email`, `domain`, `website` — demo-supplier defaults when omitted) →
+Screen Sanctions → Validate VAT → Validate IBAN → Verify Email →
+Audit Domain → Fetch Markdown → `Verdict` (Code node, same PASS/FAIL
+rules and 50/50 score thresholds as the Python/Node recipes, including
+the `deliverabilityScore` fallback) → Respond to Webhook (JSON verdict).
+Import it in n8n via Workflows → Import from File; no credentials needed
+on the free tier.
+
+Verify it with `bash scripts/verify-n8n-workflows.sh` (repo root): it
+asserts the 9-node linear chain, cross-checks all six HTTP paths against
+`supplier-onboarding.py`, then executes the workflow's own Verdict code
+in Node against the six live API responses — output must match
+`sample-output.json` on all shared fields (verdict `PASS`).
+
+## Supplier onboarding — Make
+
+[`supplier-onboarding-make.json`](supplier-onboarding-make.json) is the same
+six-call chain as an importable Make scenario blueprint: Custom Webhook
+(`supplier-onboarding`, body fields `contact_name`, `vat_number`, `iban`,
+`email`, `domain`, `website` — demo-supplier defaults when omitted) → six
+HTTP modules (GET, `parseResponse`) → `Verdict` (Set multiple variables,
+same PASS/FAIL rules and 50/50 score thresholds as the Python/Node recipes,
+including the `deliverabilityScore` fallback). Make has no Code node, so the
+verdict is eight scalar variables (`verdict`, `sanctions_matches`,
+`vat_valid`, `vat_company`, `iban_valid`, `email_score`, `domain_score`,
+`markdown_words`) instead of the n8n Code node's `failed_checks` list —
+derive the failing checks from the scalars. Import it in Make via
+Scenarios → Import Blueprint (JSON); no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-make-workflows.sh` (repo root): it
+asserts the 8-module linear chain, cross-checks all six HTTP paths against
+`supplier-onboarding.py`, then evaluates the scenario's own Verdict formulas
+with a small Make-formula interpreter in Node against the six live API
+responses — output must match `sample-output.json` on all shared fields
+(verdict `PASS`). Honest limit: not imported into a real Make account, so
+webhook / SetVariables runtime behaviour is untested, same as the n8n
+workflow before it.
