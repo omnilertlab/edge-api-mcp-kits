@@ -200,6 +200,78 @@ Honest limit: not imported into a real Make account, so webhook /
 SetVariables runtime behaviour is untested, same as the n8n workflow
 before it.
 
+## Batch sanctions screening
+
+[`batch-sanctions-screen.py`](batch-sanctions-screen.py) /
+[`batch-sanctions-screen.mjs`](batch-sanctions-screen.mjs) — screen a
+whole watchlist of names against OFAC SDN / EU sanctions in five live
+calls (Compliance only), one per name:
+
+1. Screen each name via `/v1/sanctions/screen` (threshold 0.8)
+
+Each name is `CLEAR` (0 matches) or `FLAG` (≥ 1 match), with the top
+match (name, list, score) recorded. The overall verdict is `PASS`
+only when every name is `CLEAR`; otherwise `FAIL` with the flagged
+names named in `failed_checks`. Exit code 0 on PASS, 1 on FAIL.
+
+```bash
+python3 batch-sanctions-screen.py
+node batch-sanctions-screen.mjs
+```
+
+Demo watchlist is five names — Vladimir Putin, Saddam Hussein, Sundar
+Pichai, Satya Nadella, Ada Lovelace. Expected output is in
+[`batch-sanctions-screen-sample-output.json`](batch-sanctions-screen-sample-output.json)
+— Putin 2 matches (top Vladimir Vladimirovich PUTIN, score 1,
+OFAC-SDN), Hussein 16 matches (top Saddam Hussein AL-TIKRITI, score 1,
+OFAC-SDN), the other three 0 matches; flagged 2, cleared 3, verdict
+`FAIL`. This is the first recipe whose demo verdict is `FAIL` — the
+flag path is the point of the recipe.
+
+## Batch sanctions screening — n8n
+
+[`batch-sanctions-screen-n8n.json`](batch-sanctions-screen-n8n.json) is
+the same five-call chain as an importable n8n workflow: `Webhook`
+(POST `batch-sanctions-screen`) → Screen Putin → Screen Hussein →
+Screen Pichai → Screen Nadella → Screen Lovelace → `Verdict` (Code
+node, same FLAG/CLEAR rules as the Python/Node recipes) → Respond to
+Webhook (JSON screening). The demo watchlist is fixed — unlike the
+supplier/customer workflows the HTTP nodes carry fixed URLs, not
+webhook-body params. Import it in n8n via Workflows → Import from File;
+no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-n8n-workflows.sh` (repo root): it
+asserts the 8-node linear chain, cross-checks all five HTTP paths
+against `batch-sanctions-screen.py`, then executes the workflow's own
+Verdict code in Node against the five live API responses — output must
+match `batch-sanctions-screen-sample-output.json` on all stable fields
+(verdict `FAIL`, flagged 2, cleared 3; per-name match counts, statuses
+and top matches).
+
+## Batch sanctions screening — Make
+
+[`batch-sanctions-screen-make.json`](batch-sanctions-screen-make.json)
+is the same five-call chain as an importable Make scenario blueprint:
+Custom Webhook (`batch-sanctions-screen`) → five HTTP modules (GET,
+`parseResponse`) → `Verdict` (Set multiple variables). Make has no Code
+node and no arrays, so the screening is ten per-name scalars
+(`match_count_<name>`, `status_<name>` — `FLAG` when the matches array
+is non-empty, else `CLEAR`) plus a `verdict` of `PASS`/`FAIL` (an `and()`
+of all five match counts being 0). The top-match objects and the
+`failed_checks` list live only in the code recipes and n8n — Make
+cannot express nested objects. Import it in Make via Scenarios → Import
+Blueprint (JSON); no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-make-workflows.sh` (repo root): it
+asserts the 7-module linear chain, cross-checks all five HTTP paths
+against `batch-sanctions-screen.py`, then evaluates the scenario's own
+SetVariables formulas with a small Make-formula interpreter in Node
+against the five live API responses — output must match
+`batch-sanctions-screen-sample-output.json` on all stable fields
+(verdict `FAIL`; per-name match counts and statuses). Honest limit:
+not imported into a real Make account, so webhook / SetVariables
+runtime behaviour is untested, same as the n8n workflow before it.
+
 ## Customer KYC
 
 [`customer-kyc.py`](customer-kyc.py) /
