@@ -14,6 +14,11 @@
 # per-site ai/domain scores vs the benchmark sample, markdown_words
 # positive ints; the leader formula's nested-ifs implement the
 # (ai_score, domain_score) lexicographic max.
+# Batch-sanctions-screen: five calls, fixed demo watchlist — per-name
+# match_count (length of the matches array) + status FLAG/CLEAR vs the
+# batch sample; the demo verdict is FAIL by design (two sanctioned
+# names). Make has no arrays, so the top_match objects and the
+# failed_checks list live only in the code recipes and n8n.
 # Exit 0 only if every workflow passes. Usage:
 #   bash scripts/verify-make-workflows.sh
 #   RECIPES_DIR env override exists so the failure branch is testable
@@ -780,6 +785,183 @@ for (const [site, id4, domain, url, email] of [["Stripe", 2, "stripe.com", "http
     if (!(Number.isInteger(mw) && mw > 0)) throw new Error(`markdown_words_${slug} not a positive int: ${JSON.stringify(mw)}`);
   }
   console.log("qualify output matches recipes/prospect-domain-audit-sample-output.json on all stable fields (leader " + out.leader + "); markdown_words positive ints (informational)");
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+NODEEOF
+  [ $? -ne 0 ] && FAIL=1
+fi
+
+# --- batch-sanctions-screen scenario (same checks, five-call chain) ---
+# Fixed demo watchlist (no webhook-body params — the recipe screens a
+# fixed list of names), so the structural check asserts the fixed demo
+# URLs. Make has no arrays: the screening is 10 per-name scalars
+# (match_count + status per name) + a `verdict` variable whose `and`
+# implements "FAIL when any name has a match". The top_match objects
+# and the failed_checks list live only in the code recipes and n8n.
+WF="$RECIPES_DIR/batch-sanctions-screen-make.json"
+[ -f "$WF" ] || { echo "FAIL: scenario missing: $WF"; exit 1; }
+
+python3 - "$WF" "$RECIPES_DIR/batch-sanctions-screen.py" <<'PYEOF'
+import json, re, sys
+wf = json.load(open(sys.argv[1]))
+py = open(sys.argv[2]).read()
+
+flow = wf["flow"]
+modules = [m["module"] for m in flow]
+expected = ["gateway:CustomWebHook"] + ["http:ActionSendData"] * 5 + ["util:SetVariables"]
+assert modules == expected, f"module chain {modules} != {expected}"
+ids = [m["id"] for m in flow]
+assert ids == list(range(1, 8)), f"module ids {ids} != 1..7"
+print("modules: 7 in chain order: webhook -> 5x HTTP -> SetVariables (Verdict)")
+
+http_mods = [m for m in flow if m["module"] == "http:ActionSendData"]
+assert len(http_mods) == 5, f"expected 5 HTTP modules, got {len(http_mods)}"
+py_paths = set(re.findall(r'"/v1/[^"]+"', py))
+for m in http_mods:
+    url = m["parameters"]["url"]
+    assert m["parameters"]["method"] == "GET", f"module {m['id']}: not GET"
+    assert m["parameters"].get("parseResponse") is True, f"module {m['id']}: parseResponse not true"
+    mm = re.match(r"(https://omnilert-(compliance|domain-trust|web-markdown)-api\.yazduniaca\.workers\.dev)(/v1/[^?]+)", url)
+    assert mm, f"module {m['id']}: unexpected base/path in {url}"
+    assert f'"{mm.group(3)}"' in py_paths, f"module {m['id']}: path {mm.group(3)} not called by the Python recipe"
+    assert any(n in url for n in
+               ["Vladimir%20Putin", "Saddam%20Hussein", "Sundar%20Pichai",
+                "Satya%20Nadella", "Ada%20Lovelace"]), f"module {m['id']}: URL is not a demo name: {url}"
+    print(f"  module {m['id']}: {mm.group(3)} on {mm.group(1).split('.')[0]} (fixed demo name)")
+print("http modules: 5, all on live bases, paths match the Python recipe")
+
+hook = next(m for m in flow if m["module"] == "gateway:CustomWebHook")
+assert hook["parameters"]["hook"] == "batch-sanctions-screen"
+print("webhook: CustomWebHook batch-sanctions-screen")
+
+verdict = next(m for m in flow if m["module"] == "util:SetVariables")
+variables = {v["name"]: v["value"] for v in verdict["parameters"]["variables"]}
+expected_vars = {}
+for mid, slug in [(2, "putin"), (3, "hussein"), (4, "pichai"),
+                  (5, "nadella"), (6, "lovelace")]:
+    expected_vars[f"match_count_{slug}"] = f"{{{{length({mid}.data.matches)}}}}"
+    expected_vars[f"status_{slug}"] = f'{{{{if(length({mid}.data.matches) > 0; "FLAG"; "CLEAR")}}}}'
+expected_vars["verdict"] = '{{if(and(length(2.data.matches) = 0; length(3.data.matches) = 0; length(4.data.matches) = 0; length(5.data.matches) = 0; length(6.data.matches) = 0); "PASS"; "FAIL")}}'
+assert set(variables) == set(expected_vars), f"verdict variables {sorted(variables)}"
+for k, v in expected_vars.items():
+    assert variables[k] == v, f"variable {k}: {variables[k]!r} != {v!r}"
+print("verdict variables: 10 per-name scalars (match_count + status) + verdict PASS/FAIL (FAIL when any match)")
+PYEOF
+[ $? -ne 0 ] && FAIL=1
+
+# Live run: fetch the five demo-name responses, then evaluate the
+# scenario's own SetVariables formulas against them in Node and compare
+# the per-name match counts + statuses + verdict with
+# recipes/batch-sanctions-screen-sample-output.json.
+if [ $FAIL -eq 0 ]; then
+node - "$WF" "$RECIPES_DIR/batch-sanctions-screen-sample-output.json" <<'NODEEOF'
+const fs = require("fs");
+const wf = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const sample = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const vars = wf.flow.find(m => m.module === "util:SetVariables").parameters.variables;
+
+// Minimal Make-formula evaluator: supports only the constructs this
+// scenario uses — if(), and(), length(), ifempty(), module refs
+// (N.data.path), comparisons (=, !=, >=, <=, >, <), numbers, booleans
+// and double-quoted strings. Anything else throws, so a future formula
+// edit that outgrows the evaluator fails loudly instead of silently.
+function splitTop(s, sep) {
+  const parts = []; let depth = 0, inStr = false, cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (!inStr) {
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (c === sep && depth === 0) { parts.push(cur); cur = ""; continue; }
+    }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts;
+}
+function findTopOp(s) {
+  let depth = 0, inStr = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (inStr) continue;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth === 0) {
+      for (const op of [">=", "<=", "!=", "=", ">", "<"]) {
+        if (s.startsWith(op, i)) return [i, op];
+      }
+    }
+  }
+  return null;
+}
+function evalExpr(expr, ctx) {
+  const s = expr.trim();
+  const opAt = findTopOp(s);
+  if (opAt) {
+    const [i, op] = opAt;
+    const a = evalExpr(s.slice(0, i), ctx);
+    const b = evalExpr(s.slice(i + op.length), ctx);
+    if (op === "=") return JSON.stringify(a) === JSON.stringify(b);
+    if (op === "!=") return JSON.stringify(a) !== JSON.stringify(b);
+    if (op === ">=") return a >= b;
+    if (op === "<=") return a <= b;
+    if (op === ">") return a > b;
+    if (op === "<") return a < b;
+  }
+  const fn = s.match(/^([a-z]+)\((.*)\)$/s);
+  if (fn) {
+    const args = splitTop(fn[2], ";").map(a => evalExpr(a, ctx));
+    switch (fn[1]) {
+      case "if": if (args.length !== 3) throw new Error("if() needs 3 args"); return args[0] ? args[1] : args[2];
+      case "and": return args.every(Boolean);
+      case "length": if (!Array.isArray(args[0]) && typeof args[0] !== "string") throw new Error("length() on non-array"); return args[0].length;
+      case "ifempty": if (args.length !== 2) throw new Error("ifempty() needs 2 args"); return (args[0] === null || args[0] === undefined || args[0] === "") ? args[1] : args[0];
+      default: throw new Error(`unsupported function ${fn[1]}()`);
+    }
+  }
+  if (/^".*"$/.test(s)) return JSON.parse(s);
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  if (s === "true") return true;
+  if (s === "false") return false;
+  const ref = s.match(/^(\d+)\.data((?:\.[A-Za-z0-9_]+)+)$/);
+  if (ref) {
+    let v = ctx[Number(ref[1])];
+    if (!v || v.data === undefined) throw new Error(`no data for module ${ref[1]}`);
+    for (const k of ref[2].slice(1).split(".")) v = v.data[k];
+    return v;
+  }
+  throw new Error(`cannot evaluate formula fragment: ${s}`);
+}
+
+const C = "https://omnilert-compliance-api.yazduniaca.workers.dev";
+const calls = [];
+for (const [id, name] of [[2, "Vladimir Putin"], [3, "Saddam Hussein"], [4, "Sundar Pichai"], [5, "Satya Nadella"], [6, "Ada Lovelace"]]) {
+  calls.push([id, name, `${C}/v1/sanctions/screen?name=${encodeURIComponent(name)}`]);
+}
+(async () => {
+  const live = {};
+  for (const [id, name, url] of calls) {
+    const r = await fetch(url, { headers: { "User-Agent": "OmniLertLab-verify-make/1.0" } });
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    live[id] = await r.json();
+    console.log(`live ${name}: HTTP ${r.status}`);
+  }
+  const out = {};
+  for (const { name, value } of vars) {
+    const m = value.match(/^\{\{(.*)\}\}$/s);
+    if (!m) throw new Error(`variable ${name}: value is not a {{formula}}`);
+    out[name] = evalExpr(m[1], live);
+  }
+  console.log("verdict variables output:", JSON.stringify(out));
+  if (out.verdict !== sample.verdict) throw new Error(`verdict ${out.verdict} != ${sample.verdict}`);
+  const slugs = ["putin", "hussein", "pichai", "nadella", "lovelace"];
+  for (let i = 0; i < sample.results.length; i++) {
+    const entry = sample.results[i], slug = slugs[i];
+    if (out[`match_count_${slug}`] !== entry.match_count) throw new Error(`match_count_${slug}: verdict ${JSON.stringify(out[`match_count_${slug}`])} != sample ${JSON.stringify(entry.match_count)}`);
+    if (out[`status_${slug}`] !== entry.status) throw new Error(`status_${slug}: verdict ${JSON.stringify(out[`status_${slug}`])} != sample ${JSON.stringify(entry.status)}`);
+  }
+  console.log("verdict output matches recipes/batch-sanctions-screen-sample-output.json on all stable fields (verdict FAIL, flagged 2)");
 })().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
 NODEEOF
   [ $? -ne 0 ] && FAIL=1

@@ -1,0 +1,50 @@
+{
+  "audit": "batch sanctions screening",
+  "verdict": "FAIL",
+  "flagged": 2,
+  "cleared": 3,
+  "failed_checks": [
+    "Vladimir Putin: 2 match(es), top Vladimir Vladimirovich PUTIN (score 1)",
+    "Saddam Hussein: 16 match(es), top Saddam Hussein AL-TIKRITI (score 1)"
+  ],
+  "results": [
+    {
+      "name": "Vladimir Putin",
+      "match_count": 2,
+      "status": "FLAG",
+      "top_match": {
+        "name": "Vladimir Vladimirovich PUTIN",
+        "list": "OFAC-SDN",
+        "score": 1
+      }
+    },
+    {
+      "name": "Saddam Hussein",
+      "match_count": 16,
+      "status": "FLAG",
+      "top_match": {
+        "name": "Saddam Hussein AL-TIKRITI",
+        "list": "OFAC-SDN",
+        "score": 1
+      }
+    },
+    {
+      "name": "Sundar Pichai",
+      "match_count": 0,
+      "status": "CLEAR",
+      "top_match": null
+    },
+    {
+      "name": "Satya Nadella",
+      "match_count": 0,
+      "status": "CLEAR",
+      "top_match": null
+    },
+    {
+      "name": "Ada Lovelace",
+      "match_count": 0,
+      "status": "CLEAR",
+      "top_match": null
+    }
+  ]
+}

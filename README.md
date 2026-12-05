@@ -131,7 +131,26 @@ and Make scenario
 ([`recipes/prospect-domain-audit-make.json`](recipes/prospect-domain-audit-make.json)) —
 leader Stripe (email 85, domain 90, AI 100), then Shopify (85/90/80;
 no JSON-LD), then Zoom (85/90/70; no llms.txt); all three qualify,
-verdict `PASS`. See [`recipes/README.md`](recipes/README.md) for the
+verdict `PASS`.
+
+Fifth recipe: **batch sanctions screening** — screen a watchlist of
+five names (Vladimir Putin, Saddam Hussein, Sundar Pichai, Satya
+Nadella, Ada Lovelace) against OFAC SDN / EU sanctions in five live
+calls (Compliance only), one `CLEAR`/`FLAG` status per name plus the
+top match. Python + Node, same free tier:
+
+```bash
+python3 recipes/batch-sanctions-screen.py
+node recipes/batch-sanctions-screen.mjs
+```
+
+Same chain as an importable n8n workflow
+([`recipes/batch-sanctions-screen-n8n.json`](recipes/batch-sanctions-screen-n8n.json))
+and Make scenario
+([`recipes/batch-sanctions-screen-make.json`](recipes/batch-sanctions-screen-make.json)) —
+Putin 2 matches, Hussein 16 matches, the other three 0; flagged 2,
+cleared 3, verdict `FAIL` — the first recipe whose demo verdict is
+`FAIL`, by design. See [`recipes/README.md`](recipes/README.md) for the
 full recipe docs.
 
 ## Connect all three at once
