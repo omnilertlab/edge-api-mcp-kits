@@ -1,0 +1,63 @@
+{
+  "audit": "batch VAT/IBAN validation",
+  "verdict": "FAIL",
+  "valid": 2,
+  "invalid": 3,
+  "failed_checks": [
+    "Unregistered DE VAT: vat DE136695976 not valid",
+    "Checksum-typo IBAN: iban DE89370400440532013001 not valid (Checksum failed (mod-97 != 1).)",
+    "Bad VAT + short IBAN: vat FR40303265045 not valid; iban DE8937040044053201300 not valid (Invalid length for DE: expected 22, got 21.)"
+  ],
+  "results": [
+    {
+      "name": "Google Ireland EUR",
+      "vat_number": "IE6388047V",
+      "vat_valid": true,
+      "vat_company": "GOOGLE IRELAND LIMITED",
+      "iban": "DE89370400440532013000",
+      "iban_valid": true,
+      "iban_reason": null,
+      "status": "VALID"
+    },
+    {
+      "name": "Google Ireland GBP",
+      "vat_number": "IE6388047V",
+      "vat_valid": true,
+      "vat_company": "GOOGLE IRELAND LIMITED",
+      "iban": "GB29NWBK60161331926819",
+      "iban_valid": true,
+      "iban_reason": null,
+      "status": "VALID"
+    },
+    {
+      "name": "Unregistered DE VAT",
+      "vat_number": "DE136695976",
+      "vat_valid": false,
+      "vat_company": null,
+      "iban": "FR1420041010050500013M02606",
+      "iban_valid": true,
+      "iban_reason": null,
+      "status": "INVALID"
+    },
+    {
+      "name": "Checksum-typo IBAN",
+      "vat_number": "IE6388047V",
+      "vat_valid": true,
+      "vat_company": "GOOGLE IRELAND LIMITED",
+      "iban": "DE89370400440532013001",
+      "iban_valid": false,
+      "iban_reason": "Checksum failed (mod-97 != 1).",
+      "status": "INVALID"
+    },
+    {
+      "name": "Bad VAT + short IBAN",
+      "vat_number": "FR40303265045",
+      "vat_valid": false,
+      "vat_company": null,
+      "iban": "DE8937040044053201300",
+      "iban_valid": false,
+      "iban_reason": "Invalid length for DE: expected 22, got 21.",
+      "status": "INVALID"
+    }
+  ]
+}

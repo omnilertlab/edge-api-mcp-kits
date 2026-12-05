@@ -272,6 +272,94 @@ against the five live API responses — output must match
 not imported into a real Make account, so webhook / SetVariables
 runtime behaviour is untested, same as the n8n workflow before it.
 
+## Batch VAT/IBAN validation
+
+[`batch-vat-iban-validation.py`](batch-vat-iban-validation.py) /
+[`batch-vat-iban-validation.mjs`](batch-vat-iban-validation.mjs) —
+validate a whole list of supplier payment details — one EU VAT number
++ one IBAN per entry — in ten live calls (Compliance only), two per
+entry:
+
+1. Validate the VAT number via `/v1/vat/validate` (VIES)
+2. Validate the IBAN via `/v1/iban/validate` (mod-97 + format)
+
+Each entry is `VALID` (VAT valid per VIES and IBAN valid) or
+`INVALID`, with the VAT company name (when valid) and the IBAN
+failure reason (when invalid) recorded. The overall verdict is `PASS`
+only when every entry is `VALID`; otherwise `FAIL` with the invalid
+entries named in `failed_checks`. Exit code 0 on PASS, 1 on FAIL.
+
+```bash
+python3 batch-vat-iban-validation.py
+node batch-vat-iban-validation.mjs
+```
+
+Demo list is five payment details — two valid Google Ireland entries
+(EUR + GBP accounts, same VAT `IE6388047V`) and three invalid ones
+(an unregistered DE VAT, a checksum-typo IBAN, a bad FR VAT paired
+with a short IBAN). Expected output is in
+[`batch-vat-iban-validation-sample-output.json`](batch-vat-iban-validation-sample-output.json)
+— valid 2, invalid 3, verdict `FAIL`. Like the sanctions batch, the
+demo verdict is `FAIL` — the flag path is the point of the recipe.
+
+Two honest details baked into the recipe: the widely-copied Irish
+example IBAN `IE29AIBK93104712345678` fails mod-97 on the live
+endpoint, so it is not used as a valid example (the demo uses DE/GB/FR
+IBANs verified valid live instead). And the VAT failure reason is
+deliberately not pinned in `failed_checks` — when VIES is slow the
+endpoint answers "EU VIES service did not respond in time; result is
+structural-only." instead of "VIES reports this VAT number as
+invalid." for the same number (observed live 2026-12-05 on
+`FR40303265045`); `valid=false` is the stable signal, the reason is
+not. IBAN reasons are Worker-generated (checksum / length) and are
+pinned.
+
+## Batch VAT/IBAN validation — n8n
+
+[`batch-vat-iban-validation-n8n.json`](batch-vat-iban-validation-n8n.json)
+is the same ten-call chain as an importable n8n workflow: `Webhook`
+(POST `batch-vat-iban-validation`) → VAT EUR → IBAN EUR → VAT GBP →
+IBAN GBP → VAT DE → IBAN DE → VAT Typo → IBAN Typo → VAT Short →
+IBAN Short → `Verdict` (Code node, same VALID/INVALID rules as the
+Python/Node recipes) → Respond to Webhook (JSON validation). The demo
+list is fixed — unlike the supplier/customer workflows the HTTP nodes
+carry fixed URLs, not webhook-body params. Import it in n8n via
+Workflows → Import from File; no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-n8n-workflows.sh` (repo root): it
+asserts the 13-node linear chain, cross-checks all ten HTTP paths
+against `batch-vat-iban-validation.py`, then executes the workflow's
+own Verdict code in Node against the ten live API responses — output
+must match `batch-vat-iban-validation-sample-output.json` on all
+stable fields (verdict `FAIL`, valid 2, invalid 3; per-entry VAT/IBAN
+validity, company names, IBAN reasons and statuses).
+
+## Batch VAT/IBAN validation — Make
+
+[`batch-vat-iban-validation-make.json`](batch-vat-iban-validation-make.json)
+is the same ten-call chain as an importable Make scenario blueprint:
+Custom Webhook (`batch-vat-iban-validation`) → ten HTTP modules (GET,
+`parseResponse`) → `Verdict` (Set multiple variables). Make has no
+Code node and no arrays, so the validation is fifteen per-entry
+scalars (`vat_valid_<entry>`, `iban_valid_<entry>`,
+`status_<entry>` — `VALID` only when both numbers are valid, else
+`INVALID`) plus a `verdict` of `PASS`/`FAIL` (an `and()` of all ten
+`data.valid` flags). The VAT company names, IBAN reason strings and
+the `failed_checks` list live only in the code recipes and n8n — Make
+cannot express nested objects. Import it in Make via Scenarios →
+Import Blueprint (JSON); no credentials needed on the free tier.
+
+Verify it with `bash scripts/verify-make-workflows.sh` (repo root): it
+asserts the 12-module linear chain, cross-checks all ten HTTP paths
+against `batch-vat-iban-validation.py`, then evaluates the scenario's
+own SetVariables formulas with a small Make-formula interpreter in
+Node against the ten live API responses — output must match
+`batch-vat-iban-validation-sample-output.json` on all stable fields
+(verdict `FAIL`; per-entry VAT/IBAN validity and statuses). Honest
+limit: not imported into a real Make account, so webhook /
+SetVariables runtime behaviour is untested, same as the n8n workflow
+before it.
+
 ## Customer KYC
 
 [`customer-kyc.py`](customer-kyc.py) /

@@ -153,6 +153,29 @@ cleared 3, verdict `FAIL` — the first recipe whose demo verdict is
 `FAIL`, by design. See [`recipes/README.md`](recipes/README.md) for the
 full recipe docs.
 
+Sixth recipe: **batch VAT/IBAN validation** — validate a list of five
+supplier payment details (one EU VAT number + one IBAN each) in ten
+live calls (Compliance only), one `VALID`/`INVALID` status per entry
+plus the VAT company name and IBAN failure reason. Python + Node,
+same free tier:
+
+```bash
+python3 recipes/batch-vat-iban-validation.py
+node recipes/batch-vat-iban-validation.mjs
+```
+
+Same chain as an importable n8n workflow
+([`recipes/batch-vat-iban-validation-n8n.json`](recipes/batch-vat-iban-validation-n8n.json))
+and Make scenario
+([`recipes/batch-vat-iban-validation-make.json`](recipes/batch-vat-iban-validation-make.json)) —
+two valid Google Ireland entries (EUR + GBP accounts), three invalid
+(unregistered DE VAT, checksum-typo IBAN, bad FR VAT + short IBAN);
+valid 2, invalid 3, verdict `FAIL` — again by design, and the recipe
+documents two live quirks it found: the widely-copied Irish example
+IBAN `IE29AIBK93104712345678` fails mod-97, and the VAT failure reason
+flips to a VIES-timeout message when VIES is slow. See
+[`recipes/README.md`](recipes/README.md) for the full recipe docs.
+
 ## Connect all three at once
 
 One copy-paste wires all three servers into your MCP client —
