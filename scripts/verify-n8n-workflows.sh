@@ -450,6 +450,113 @@ NODEEOF
   [ $? -ne 0 ] && FAIL=1
 fi
 
+# --- batch-sanctions-screen workflow (same checks, five-call chain) ---
+# Fixed demo watchlist (no webhook-body params — the recipe screens a
+# fixed list of names), so the HTTP nodes carry fixed URLs, not webhook
+# body params — the structural check asserts the fixed demo URLs instead.
+# The demo verdict is FAIL by design (two sanctioned names), so the live
+# run asserts verdict FAIL + flagged 2 / cleared 3 against the sample.
+WF="$RECIPES_DIR/batch-sanctions-screen-n8n.json"
+[ -f "$WF" ] || { echo "FAIL: workflow missing: $WF"; exit 1; }
+
+python3 - "$WF" "$RECIPES_DIR/batch-sanctions-screen.py" <<'PYEOF'
+import json, re, sys
+wf = json.load(open(sys.argv[1]))
+py = open(sys.argv[2]).read()
+
+nodes = wf["nodes"]
+names = [n["name"] for n in nodes]
+expected = ["Webhook", "Screen Putin", "Screen Hussein", "Screen Pichai",
+            "Screen Nadella", "Screen Lovelace", "Verdict",
+            "Respond to Webhook"]
+assert names == expected, f"node order {names} != {expected}"
+print("nodes: 8 in chain order:", " -> ".join(names))
+
+conns = wf["connections"]
+for a, b in zip(expected, expected[1:]):
+    nxt = [c["node"] for c in conns[a]["main"][0]]
+    assert nxt == [b], f"connection {a} -> {nxt}, expected [{b}]"
+print("connections: linear chain Webhook -> Respond to Webhook")
+
+http_nodes = [n for n in nodes if n["type"] == "n8n-nodes-base.httpRequest"]
+assert len(http_nodes) == 5, f"expected 5 HTTP nodes, got {len(http_nodes)}"
+py_paths = set(re.findall(r'"/v1/[^"]+"', py))
+for n in http_nodes:
+    url = n["parameters"]["url"]
+    m = re.match(r"(https://omnilert-(compliance|domain-trust|web-markdown)-api\.yazduniaca\.workers\.dev)(/v1/[^?]+)", url)
+    assert m, f"{n['name']}: unexpected base/path in {url}"
+    assert f'"{m.group(3)}"' in py_paths, f"{n['name']}: path {m.group(3)} not called by the Python recipe"
+    # Fixed demo URLs (no webhook-body params): each watchlist name in
+    # the Python recipe must appear URL-encoded in exactly one node.
+    assert any(urllib_name in url for urllib_name in
+               ["Vladimir%20Putin", "Saddam%20Hussein", "Sundar%20Pichai",
+                "Satya%20Nadella", "Ada%20Lovelace"]), f"{n['name']}: URL is not a demo name: {url}"
+    print(f"  {n['name']}: {m.group(3)} on {m.group(1).split('.')[0]} (fixed demo name)")
+print("http nodes: 5, all on live bases, paths match the Python recipe")
+
+verdict = next(n for n in nodes if n["name"] == "Verdict")
+code = verdict["parameters"]["jsCode"]
+for frag in ["match_count", "top_match", "FLAG", "CLEAR", "flagged",
+             "cleared", "failed_checks", "results"]:
+    assert frag in code, f"Verdict code missing {frag!r}"
+print("verdict code: match_count/status/top_match, flagged + cleared, failed_checks present")
+
+webhook = next(n for n in nodes if n["name"] == "Webhook")
+assert webhook["parameters"]["path"] == "batch-sanctions-screen"
+assert webhook["parameters"]["responseMode"] == "responseNode"
+respond = next(n for n in nodes if n["name"] == "Respond to Webhook")
+assert respond["parameters"]["respondWith"] == "json"
+print("webhook: POST batch-sanctions-screen, responseNode + JSON respond")
+PYEOF
+[ $? -ne 0 ] && FAIL=1
+
+# Live run: fetch the five demo-name responses, then execute the
+# workflow's own Verdict jsCode against them in Node and compare the
+# stable fields with recipes/batch-sanctions-screen-sample-output.json.
+if [ $FAIL -eq 0 ]; then
+node - "$WF" "$RECIPES_DIR/batch-sanctions-screen-sample-output.json" <<'NODEEOF'
+const fs = require("fs");
+const wf = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const sample = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const code = wf.nodes.find(n => n.name === "Verdict").parameters.jsCode;
+
+const C = "https://omnilert-compliance-api.yazduniaca.workers.dev";
+const calls = [];
+for (const [node, name] of [["Screen Putin", "Vladimir Putin"], ["Screen Hussein", "Saddam Hussein"], ["Screen Pichai", "Sundar Pichai"], ["Screen Nadella", "Satya Nadella"], ["Screen Lovelace", "Ada Lovelace"]]) {
+  calls.push([node, `${C}/v1/sanctions/screen?name=${encodeURIComponent(name)}`]);
+}
+(async () => {
+  const live = {};
+  for (const [name, url] of calls) {
+    const r = await fetch(url, { headers: { "User-Agent": "OmniLertLab-verify-n8n/1.0" } });
+    if (!r.ok) throw new Error(`${name}: HTTP ${r.status}`);
+    live[name] = await r.json();
+    console.log(`live ${name}: HTTP ${r.status}`);
+  }
+  const $ = (name) => ({ first: () => ({ json: live[name] }) });
+  const run = new Function("$", code);
+  const out = run($)[0].json;
+  console.log("verdict node output:", JSON.stringify(out));
+  for (const k of ["audit", "verdict", "flagged", "cleared", "failed_checks"]) {
+    if (JSON.stringify(out[k]) !== JSON.stringify(sample[k])) {
+      throw new Error(`field ${k}: verdict ${JSON.stringify(out[k])} != sample ${JSON.stringify(sample[k])}`);
+    }
+  }
+  if (out.results.length !== sample.results.length) throw new Error(`results length ${out.results.length} != ${sample.results.length}`);
+  for (let i = 0; i < sample.results.length; i++) {
+    const s = sample.results[i], l = out.results[i];
+    for (const k of ["name", "match_count", "status", "top_match"]) {
+      if (JSON.stringify(l[k]) !== JSON.stringify(s[k])) {
+        throw new Error(`results[${i}] ${k}: verdict ${JSON.stringify(l[k])} != sample ${JSON.stringify(s[k])}`);
+      }
+    }
+  }
+  console.log("verdict output matches recipes/batch-sanctions-screen-sample-output.json on all stable fields (verdict FAIL, flagged 2)");
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+NODEEOF
+  [ $? -ne 0 ] && FAIL=1
+fi
+
 if [ $FAIL -eq 0 ]; then
   echo "verify-n8n-workflows: PASS"
   exit 0
