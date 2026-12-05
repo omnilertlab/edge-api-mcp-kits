@@ -21,6 +21,12 @@
 #            recipes must exit 1 and the verdict + flagged/cleared +
 #            failed_checks + per-name match_count/status/top_match must
 #            equal the sample file, in watchlist order.
+#   batch-vat — batch-vat-iban-validation: same shape, but the demo
+#            list is five supplier payment details (VAT + IBAN each);
+#            verdict FAIL by design (two valid, three invalid), so both
+#            recipes must exit 1 and the verdict + valid/invalid +
+#            failed_checks + per-entry vat/iban fields must equal the
+#            sample file, in list order.
 # Usage: bash scripts/verify-recipes.sh
 #   RECIPES_DIR env override exists so the failure branch is testable
 #   without touching the live recipes (copy the dir, break a base URL,
@@ -37,7 +43,8 @@ RECIPES="supplier-onboarding|exact|sample-output.json
 customer-kyc|stable|customer-kyc-sample-output.json
 competitor-ai-benchmark|benchmark|competitor-ai-benchmark-sample-output.json
 prospect-domain-audit|prospect|prospect-domain-audit-sample-output.json
-batch-sanctions-screen|batch|batch-sanctions-screen-sample-output.json"
+batch-sanctions-screen|batch|batch-sanctions-screen-sample-output.json
+batch-vat-iban-validation|batch-vat|batch-vat-iban-validation-sample-output.json"
 
 for spec in $RECIPES; do
   name="${spec%%|*}"; rest="${spec#*|}"
@@ -45,9 +52,9 @@ for spec in $RECIPES; do
   echo "--- $name.py ---"
   python3 "$name.py" > "/tmp/verify-recipe-$name-py.json" 2>"/tmp/verify-recipe-$name-py.err"
   PY_EXIT=$?
-  # batch mode: the demo verdict is FAIL by design, so exit 1 is the
-  # expected outcome (any other non-zero exit is a real failure).
-  if [ "$mode" = "batch" ]; then
+  # batch / batch-vat mode: the demo verdict is FAIL by design, so exit 1
+  # is the expected outcome (any other non-zero exit is a real failure).
+  if [ "$mode" = "batch" ] || [ "$mode" = "batch-vat" ]; then
     if [ $PY_EXIT -ne 1 ]; then
       echo "FAIL: python recipe exit $PY_EXIT (batch expects 1, verdict FAIL)"; cat "/tmp/verify-recipe-$name-py.err"; FAIL=1; continue
     else
@@ -62,7 +69,7 @@ for spec in $RECIPES; do
   echo "--- $name.mjs ---"
   node "$name.mjs" > "/tmp/verify-recipe-$name-js.json" 2>"/tmp/verify-recipe-$name-js.err"
   JS_EXIT=$?
-  if [ "$mode" = "batch" ]; then
+  if [ "$mode" = "batch" ] || [ "$mode" = "batch-vat" ]; then
     if [ $JS_EXIT -ne 1 ]; then
       echo "FAIL: node recipe exit $JS_EXIT (batch expects 1, verdict FAIL)"; cat "/tmp/verify-recipe-$name-js.err"; FAIL=1; continue
     else
@@ -85,9 +92,22 @@ import json, sys
 sample = json.load(open(sys.argv[1]))
 live = json.load(open(sys.argv[2]))
 mode = sys.argv[3]
-if mode != "batch":
+if mode not in ("batch", "batch-vat"):
     assert live["verdict"] == "PASS", f"live verdict {live['verdict']}"
-if mode == "batch":
+if mode == "batch-vat":
+    assert live.get("audit") == sample.get("audit"), f"audit {live.get('audit')!r} != sample {sample.get('audit')!r}"
+    assert live.get("verdict") == sample.get("verdict"), f"verdict {live.get('verdict')!r} != sample {sample.get('verdict')!r}"
+    assert live.get("valid") == sample.get("valid"), f"valid {live.get('valid')!r} != sample {sample.get('valid')!r}"
+    assert live.get("invalid") == sample.get("invalid"), f"invalid {live.get('invalid')!r} != sample {sample.get('invalid')!r}"
+    assert live.get("failed_checks") == sample.get("failed_checks"), f"failed_checks {live.get('failed_checks')!r} != sample {sample.get('failed_checks')!r}"
+    assert len(live["results"]) == len(sample["results"]), f"results length {len(live['results'])} != {len(sample['results'])}"
+    for s_entry, l_entry in zip(sample["results"], live["results"]):
+        n = s_entry["name"]
+        assert l_entry["name"] == n, f"list order: {l_entry['name']} != {n}"
+        for k in ("vat_number", "vat_valid", "vat_company", "iban", "iban_valid", "iban_reason", "status"):
+            assert l_entry.get(k) == s_entry.get(k), f"{n} field {k}: live {l_entry.get(k)!r} != sample {s_entry.get(k)!r}"
+    print(f"live output matches {sys.argv[1]} exactly (verdict {live['verdict']}, valid {live['valid']}, invalid {live['invalid']})")
+elif mode == "batch":
     assert live.get("audit") == sample.get("audit"), f"audit {live.get('audit')!r} != sample {sample.get('audit')!r}"
     assert live.get("verdict") == sample.get("verdict"), f"verdict {live.get('verdict')!r} != sample {sample.get('verdict')!r}"
     assert live.get("flagged") == sample.get("flagged"), f"flagged {live.get('flagged')!r} != sample {sample.get('flagged')!r}"

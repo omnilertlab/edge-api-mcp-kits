@@ -967,6 +967,209 @@ NODEEOF
   [ $? -ne 0 ] && FAIL=1
 fi
 
+# --- batch-vat-iban-validation scenario (same checks, ten-call chain) ---
+# Fixed demo list (no webhook-body params — the recipe validates a fixed
+# list of supplier payment details), so the structural check asserts the
+# fixed demo URLs. Make has no arrays: the validation is 15 per-entry
+# scalars (vat_valid + iban_valid + status per entry) + a `verdict`
+# variable whose `and` implements "FAIL when any entry is invalid".
+# The vat_company values, iban_reason strings and the failed_checks
+# list live only in the code recipes and n8n.
+WF="$RECIPES_DIR/batch-vat-iban-validation-make.json"
+[ -f "$WF" ] || { echo "FAIL: scenario missing: $WF"; exit 1; }
+
+python3 - "$WF" "$RECIPES_DIR/batch-vat-iban-validation.py" <<'PYEOF'
+import json, re, sys
+wf = json.load(open(sys.argv[1]))
+py = open(sys.argv[2]).read()
+
+flow = wf["flow"]
+modules = [m["module"] for m in flow]
+expected = ["gateway:CustomWebHook"] + ["http:ActionSendData"] * 10 + ["util:SetVariables"]
+assert modules == expected, f"module chain {modules} != {expected}"
+ids = [m["id"] for m in flow]
+assert ids == list(range(1, 13)), f"module ids {ids} != 1..12"
+print("modules: 12 in chain order: webhook -> 10x HTTP -> SetVariables (Verdict)")
+
+http_mods = [m for m in flow if m["module"] == "http:ActionSendData"]
+assert len(http_mods) == 10, f"expected 10 HTTP modules, got {len(http_mods)}"
+py_paths = set(re.findall(r'"/v1/[^"]+"', py))
+expected_urls = [
+    "/v1/vat/validate?vatNumber=IE6388047V",
+    "/v1/iban/validate?iban=DE89370400440532013000",
+    "/v1/vat/validate?vatNumber=IE6388047V",
+    "/v1/iban/validate?iban=GB29NWBK60161331926819",
+    "/v1/vat/validate?vatNumber=DE136695976",
+    "/v1/iban/validate?iban=FR1420041010050500013M02606",
+    "/v1/vat/validate?vatNumber=IE6388047V",
+    "/v1/iban/validate?iban=DE89370400440532013001",
+    "/v1/vat/validate?vatNumber=FR40303265045",
+    "/v1/iban/validate?iban=DE8937040044053201300",
+]
+seen_urls = []
+for m in http_mods:
+    url = m["parameters"]["url"]
+    assert m["parameters"]["method"] == "GET", f"module {m['id']}: not GET"
+    assert m["parameters"].get("parseResponse") is True, f"module {m['id']}: parseResponse not true"
+    mm = re.match(r"(https://omnilert-(compliance|domain-trust|web-markdown)-api\.yazduniaca\.workers\.dev)(/v1/[^?]+)(\?.*)?$", url)
+    assert mm, f"module {m['id']}: unexpected base/path in {url}"
+    assert f'"{mm.group(3)}"' in py_paths, f"module {m['id']}: path {mm.group(3)} not called by the Python recipe"
+    seen_urls.append(mm.group(3) + (mm.group(4) or ""))
+    print(f"  module {m['id']}: {mm.group(3)} on {mm.group(1).split('.')[0]} (fixed demo value)")
+assert sorted(seen_urls) == sorted(expected_urls), f"demo URLs {sorted(seen_urls)} != {sorted(expected_urls)}"
+print("http modules: 10, all on live bases, paths match the Python recipe, demo URLs exact")
+
+hook = next(m for m in flow if m["module"] == "gateway:CustomWebHook")
+assert hook["parameters"]["hook"] == "batch-vat-iban-validation"
+print("webhook: CustomWebHook batch-vat-iban-validation")
+
+verdict = next(m for m in flow if m["module"] == "util:SetVariables")
+variables = {v["name"]: v["value"] for v in verdict["parameters"]["variables"]}
+expected_vars = {}
+for (vat_id, iban_id, slug) in [(2, 3, "eur"), (4, 5, "gbp"), (6, 7, "de"),
+                                (8, 9, "typo"), (10, 11, "short")]:
+    expected_vars[f"vat_valid_{slug}"] = f"{{{{{vat_id}.data.valid}}}}"
+    expected_vars[f"iban_valid_{slug}"] = f"{{{{{iban_id}.data.valid}}}}"
+    expected_vars[f"status_{slug}"] = f'{{{{if(and({vat_id}.data.valid; {iban_id}.data.valid); "VALID"; "INVALID")}}}}'
+expected_vars["verdict"] = '{{if(and(2.data.valid; 3.data.valid; 4.data.valid; 5.data.valid; 6.data.valid; 7.data.valid; 8.data.valid; 9.data.valid; 10.data.valid; 11.data.valid); "PASS"; "FAIL")}}'
+assert set(variables) == set(expected_vars), f"verdict variables {sorted(variables)}"
+for k, v in expected_vars.items():
+    assert variables[k] == v, f"variable {k}: {variables[k]!r} != {v!r}"
+print("verdict variables: 15 per-entry scalars (vat_valid + iban_valid + status) + verdict PASS/FAIL (FAIL when any entry invalid)")
+PYEOF
+[ $? -ne 0 ] && FAIL=1
+
+# Live run: fetch the ten demo responses, then evaluate the scenario's
+# own SetVariables formulas against them in Node and compare the
+# per-entry vat/iban validity + statuses + verdict with
+# recipes/batch-vat-iban-validation-sample-output.json.
+if [ $FAIL -eq 0 ]; then
+node - "$WF" "$RECIPES_DIR/batch-vat-iban-validation-sample-output.json" <<'NODEEOF'
+const fs = require("fs");
+const wf = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
+const sample = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
+const vars = wf.flow.find(m => m.module === "util:SetVariables").parameters.variables;
+
+// Minimal Make-formula evaluator: supports only the constructs this
+// scenario uses — if(), and(), length(), ifempty(), module refs
+// (N.data.path), comparisons (=, !=, >=, <=, >, <), numbers, booleans
+// and double-quoted strings. Anything else throws, so a future formula
+// edit that outgrows the evaluator fails loudly instead of silently.
+function splitTop(s, sep) {
+  const parts = []; let depth = 0, inStr = false, cur = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (!inStr) {
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (c === sep && depth === 0) { parts.push(cur); cur = ""; continue; }
+    }
+    cur += c;
+  }
+  parts.push(cur);
+  return parts;
+}
+function findTopOp(s) {
+  let depth = 0, inStr = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === '"' && s[i - 1] !== "\\") inStr = !inStr;
+    if (inStr) continue;
+    if (c === "(") depth++;
+    if (c === ")") depth--;
+    if (depth === 0) {
+      for (const op of [">=", "<=", "!=", "=", ">", "<"]) {
+        if (s.startsWith(op, i)) return [i, op];
+      }
+    }
+  }
+  return null;
+}
+function evalExpr(expr, ctx) {
+  const s = expr.trim();
+  const opAt = findTopOp(s);
+  if (opAt) {
+    const [i, op] = opAt;
+    const a = evalExpr(s.slice(0, i), ctx);
+    const b = evalExpr(s.slice(i + op.length), ctx);
+    if (op === "=") return JSON.stringify(a) === JSON.stringify(b);
+    if (op === "!=") return JSON.stringify(a) !== JSON.stringify(b);
+    if (op === ">=") return a >= b;
+    if (op === "<=") return a <= b;
+    if (op === ">") return a > b;
+    if (op === "<") return a < b;
+  }
+  const fn = s.match(/^([a-z]+)\((.*)\)$/s);
+  if (fn) {
+    const args = splitTop(fn[2], ";").map(a => evalExpr(a, ctx));
+    switch (fn[1]) {
+      case "if": if (args.length !== 3) throw new Error("if() needs 3 args"); return args[0] ? args[1] : args[2];
+      case "and": return args.every(Boolean);
+      case "length": if (!Array.isArray(args[0]) && typeof args[0] !== "string") throw new Error("length() on non-array"); return args[0].length;
+      case "ifempty": if (args.length !== 2) throw new Error("ifempty() needs 2 args"); return (args[0] === null || args[0] === undefined || args[0] === "") ? args[1] : args[0];
+      default: throw new Error(`unsupported function ${fn[1]}()`);
+    }
+  }
+  if (/^".*"$/.test(s)) return JSON.parse(s);
+  if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
+  if (s === "true") return true;
+  if (s === "false") return false;
+  const ref = s.match(/^(\d+)\.data((?:\.[A-Za-z0-9_]+)+)$/);
+  if (ref) {
+    let v = ctx[Number(ref[1])];
+    if (!v || v.data === undefined) throw new Error(`no data for module ${ref[1]}`);
+    for (const k of ref[2].slice(1).split(".")) v = v.data[k];
+    return v;
+  }
+  throw new Error(`cannot evaluate formula fragment: ${s}`);
+}
+
+const C = "https://omnilert-compliance-api.yazduniaca.workers.dev";
+const calls = [];
+for (const [id, path] of [
+  [2, "/v1/vat/validate?vatNumber=IE6388047V"],
+  [3, "/v1/iban/validate?iban=DE89370400440532013000"],
+  [4, "/v1/vat/validate?vatNumber=IE6388047V"],
+  [5, "/v1/iban/validate?iban=GB29NWBK60161331926819"],
+  [6, "/v1/vat/validate?vatNumber=DE136695976"],
+  [7, "/v1/iban/validate?iban=FR1420041010050500013M02606"],
+  [8, "/v1/vat/validate?vatNumber=IE6388047V"],
+  [9, "/v1/iban/validate?iban=DE89370400440532013001"],
+  [10, "/v1/vat/validate?vatNumber=FR40303265045"],
+  [11, "/v1/iban/validate?iban=DE8937040044053201300"],
+]) {
+  calls.push([id, `${C}${path}`]);
+}
+(async () => {
+  const live = {};
+  for (const [id, url] of calls) {
+    const r = await fetch(url, { headers: { "User-Agent": "OmniLertLab-verify-make/1.0" } });
+    if (!r.ok) throw new Error(`module ${id}: HTTP ${r.status}`);
+    live[id] = await r.json();
+    console.log(`live module ${id}: HTTP ${r.status}`);
+  }
+  const out = {};
+  for (const { name, value } of vars) {
+    const m = value.match(/^\{\{(.*)\}\}$/s);
+    if (!m) throw new Error(`variable ${name}: value is not a {{formula}}`);
+    out[name] = evalExpr(m[1], live);
+  }
+  console.log("verdict variables output:", JSON.stringify(out));
+  if (out.verdict !== sample.verdict) throw new Error(`verdict ${out.verdict} != ${sample.verdict}`);
+  const slugs = ["eur", "gbp", "de", "typo", "short"];
+  for (let i = 0; i < sample.results.length; i++) {
+    const entry = sample.results[i], slug = slugs[i];
+    if (out[`vat_valid_${slug}`] !== entry.vat_valid) throw new Error(`vat_valid_${slug}: verdict ${JSON.stringify(out[`vat_valid_${slug}`])} != sample ${JSON.stringify(entry.vat_valid)}`);
+    if (out[`iban_valid_${slug}`] !== entry.iban_valid) throw new Error(`iban_valid_${slug}: verdict ${JSON.stringify(out[`iban_valid_${slug}`])} != sample ${JSON.stringify(entry.iban_valid)}`);
+    if (out[`status_${slug}`] !== entry.status) throw new Error(`status_${slug}: verdict ${JSON.stringify(out[`status_${slug}`])} != sample ${JSON.stringify(entry.status)}`);
+  }
+  console.log("verdict output matches recipes/batch-vat-iban-validation-sample-output.json on all stable fields (verdict FAIL, valid 2, invalid 3)");
+})().catch(e => { console.error("FAIL:", e.message); process.exit(1); });
+NODEEOF
+  [ $? -ne 0 ] && FAIL=1
+fi
+
 if [ $FAIL -eq 0 ]; then
   echo "verify-make-workflows: PASS"
   exit 0
