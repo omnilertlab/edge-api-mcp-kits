@@ -2,6 +2,8 @@
 
 ![Compliance API logo](compliance-api/logo.svg) ![Domain Trust API logo](domain-trust-api/logo.svg) ![Web Markdown API logo](web-markdown-api/logo.svg)
 
+[![M8ven Score](https://m8ven.ai/badge/mcp/omnilertlab/edge-api-mcp-kits?variant=verified)](https://m8ven.ai/mcp/omnilertlab/edge-api-mcp-kits?s=readme)
+
 Copy-paste MCP configs, n8n / Make workflow templates and SDK quickstarts for
 OmniLertLab's three live Edge APIs, each also exposed as a Remote MCP Server.
 All three run on Cloudflare Workers (Free Plan) and are free to try:
