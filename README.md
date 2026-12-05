@@ -189,6 +189,18 @@ Want just one API? Each product folder has single-server configs in its
 own `mcp-configs/` folder (same three clients) — see
 [`QUICKSTART.md`](QUICKSTART.md).
 
+## Cursor rules
+
+[`cursor-rules/`](cursor-rules/) teaches Cursor's agent how to use the three
+APIs correctly — endpoints, field names, thresholds, and the gotchas that
+have bitten every client built so far (the email score field is
+`deliverabilityScore`, not `score`; the VAT failure reason is
+non-deterministic; a single-token sanctions hit never matches at the 0.8
+threshold). Copy the four `.mdc` files into your project's
+`.cursor/rules/` — no key needed on the free tier. Verified by
+`scripts/verify-cursor-rules.sh` (frontmatter, live `/openapi.json` paths,
+gotcha strings, one live smoke call per product).
+
 ## Pricing
 
 Free tier on every product: **25 requests/day per IP, no key, no card.**
