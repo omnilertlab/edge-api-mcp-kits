@@ -211,6 +211,17 @@ Cascade applies each when the task matches. Copy them into your project's
 `scripts/verify-windsurf-rules.sh` (same checks as the Cursor pack, plus a
 guard that no Cursor `alwaysApply` frontmatter leaked in).
 
+## Claude Code rules
+
+[`claude-code/`](claude-code/) is the same teaching pack for Claude Code
+— four plain-Markdown instruction files with no frontmatter at all.
+Import them from your project's `CLAUDE.md` with four `@claude-code/...`
+lines, or paste them straight into `CLAUDE.md`; the connection config is
+[`mcp-configs/claude-desktop.json`](mcp-configs/claude-desktop.json).
+Verified by `scripts/verify-claude-code-rules.sh` (plain-Markdown guard
+against Cursor/Windsurf syntax leaking in, live `/openapi.json` paths,
+gotcha strings, one live smoke call per product).
+
 ## Pricing
 
 Free tier on every product: **25 requests/day per IP, no key, no card.**
