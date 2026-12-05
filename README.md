@@ -201,6 +201,16 @@ threshold). Copy the four `.mdc` files into your project's
 `scripts/verify-cursor-rules.sh` (frontmatter, live `/openapi.json` paths,
 gotcha strings, one live smoke call per product).
 
+## Windsurf rules
+
+[`windsurf-rules/`](windsurf-rules/) is the same teaching pack for
+Windsurf's Cascade — four `.md` rules with `trigger: model_decision` so
+Cascade applies each when the task matches. Copy them into your project's
+`.windsurf/rules/`; the connection config is
+[`mcp-configs/windsurf.json`](mcp-configs/windsurf.json). Verified by
+`scripts/verify-windsurf-rules.sh` (same checks as the Cursor pack, plus a
+guard that no Cursor `alwaysApply` frontmatter leaked in).
+
 ## Pricing
 
 Free tier on every product: **25 requests/day per IP, no key, no card.**
