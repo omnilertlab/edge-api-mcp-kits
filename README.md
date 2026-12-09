@@ -4,6 +4,10 @@
 
 [![M8ven Score](https://m8ven.ai/badge/mcp/omnilertlab/edge-api-mcp-kits?variant=verified)](https://m8ven.ai/mcp/omnilertlab/edge-api-mcp-kits?s=readme)
 
+[![OmniLertLab Compliance — Serverdex Report Card A](https://serverdex.io/server/io-github-omnilertlab-compliance-api/report-badge.svg)](https://serverdex.io/server/io-github-omnilertlab-compliance-api?utm_source=report-badge)
+[![OmniLertLab Domain Trust — Serverdex Report Card A](https://serverdex.io/server/io-github-omnilertlab-domain-trust-api/report-badge.svg)](https://serverdex.io/server/io-github-omnilertlab-domain-trust-api?utm_source=report-badge)
+[![OmniLertLab Web Markdown — Serverdex Report Card A](https://serverdex.io/server/io-github-omnilertlab-web-markdown-api/report-badge.svg)](https://serverdex.io/server/io-github-omnilertlab-web-markdown-api?utm_source=report-badge)
+
 Copy-paste MCP configs, n8n / Make workflow templates and SDK quickstarts for
 OmniLertLab's three live Edge APIs, each also exposed as a Remote MCP Server.
 All three run on Cloudflare Workers (Free Plan) and are free to try:
