@@ -3,7 +3,7 @@
   "name": "io.github.omnilertlab/compliance-api",
   "title": "OmniLertLab Compliance",
   "description": "Sanctions screening, EU VAT validation and IBAN verification for fintech onboarding.",
-  "version": "1.3.9",
+  "version": "1.4.0",
   "repository": {
     "source": "github",
     "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
