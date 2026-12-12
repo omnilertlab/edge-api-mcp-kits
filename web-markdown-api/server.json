@@ -3,7 +3,7 @@
   "name": "io.github.omnilertlab/web-markdown-api",
   "title": "OmniLertLab Web Markdown",
   "description": "Convert any public webpage to clean Markdown and audit its AI-readiness.",
-  "version": "1.2.6",
+  "version": "1.2.7",
   "repository": {
     "source": "github",
     "url": "https://github.com/omnilertlab/edge-api-mcp-kits",
@@ -12,7 +12,7 @@
   "remotes": [
     {
       "type": "streamable-http",
-      "url": "https://omnilert-web-markdown-api.yazduniaca.workers.dev/mcp"
+      "url": "https://md.omnilert.tech/mcp"
     }
   ]
 }
