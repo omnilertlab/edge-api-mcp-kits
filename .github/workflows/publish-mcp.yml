@@ -45,13 +45,21 @@ jobs:
         run: ./mcp-publisher login github-oidc
 
       - name: Publish OmniLertLab Compliance
+        continue-on-error: true
         working-directory: compliance-api
         run: $GITHUB_WORKSPACE/mcp-publisher publish
 
       - name: Publish OmniLertLab Domain Trust
+        continue-on-error: true
         working-directory: domain-trust-api
         run: $GITHUB_WORKSPACE/mcp-publisher publish
 
       - name: Publish OmniLertLab Web Markdown
+        continue-on-error: true
         working-directory: web-markdown-api
         run: $GITHUB_WORKSPACE/mcp-publisher publish
+
+      - name: Publish OmniLertLab Stack Audit
+        working-directory: stack-audit-api
+              run: $GITHUB_WORKSPACE/mcp-publisher publish
+        
