@@ -1,0 +1,18 @@
+{
+    "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+    "description": "Tech-stack, TLS-posture and security-headers audit for any public domain, with a letter grade and fixes.",
+    "name": "io.github.omnilertlab/stack-audit-api",
+    "remotes": [
+        {
+            "type": "streamable-http",
+            "url": "https://stack.omnilert.tech/mcp"
+        }
+    ],
+    "repository": {
+        "source": "github",
+        "subpath": "stack-audit-api",
+        "url": "https://github.com/omnilertlab/edge-api-mcp-kits"
+    },
+    "title": "OmniLertLab Stack Audit",
+    "version": "1.0.0"
+}

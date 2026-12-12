@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="OmniLertLab Stack Audit API logo">
+  <rect width="512" height="512" rx="96" fill="#0a0a0a"/>
+  <path d="M256 72 L392 132 V268 C392 368 332 440 256 472 C180 440 120 368 120 268 V132 Z" fill="none" stroke="#ffffff" stroke-width="28" stroke-linejoin="round"/>
+  <path d="M256 168 L340 208 L256 248 L172 208 Z" fill="none" stroke="#ffffff" stroke-width="22" stroke-linejoin="round"/>
+  <path d="M172 256 L256 296 L340 256" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M172 304 L256 344 L340 304" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
