@@ -61,5 +61,4 @@ jobs:
 
       - name: Publish OmniLertLab Stack Audit
         working-directory: stack-audit-api
-              run: $GITHUB_WORKSPACE/mcp-publisher publish
-        
+        run: $GITHUB_WORKSPACE/mcp-publisher publish
