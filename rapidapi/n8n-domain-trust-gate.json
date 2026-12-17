@@ -1,0 +1,156 @@
+{
+  "connections": {
+    "GET /v1/email/verify": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Score >= 70 and not disposable?",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Set email",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Set email": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "GET /v1/email/verify",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "Domain Trust pre-send gate (OmniLertLab RapidAPI)",
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Manual Trigger",
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1
+    },
+    {
+      "id": "set-email",
+      "name": "Set email",
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "email",
+              "type": "string",
+              "value": "test@gmail.com"
+            }
+          ]
+        }
+      },
+      "position": [
+        220,
+        0
+      ],
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "verify",
+      "name": "GET /v1/email/verify",
+      "notes": "Subscribe at https://rapidapi.com/omnilertlab/api/omnilertlab-domain-trust?utm_source=github&utm_medium=distribution&utm_campaign=rapidapi-domain-trust-guide (BASIC free tier: 25 requests/day) and set RAPIDAPI_KEY in the n8n environment. Never hard-code the key.",
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "={{ $env.RAPIDAPI_KEY }}"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "omnilertlab-domain-trust.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {},
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "email",
+              "value": "={{ $json.email }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "sendQuery": true,
+        "url": "https://omnilertlab-domain-trust.p.rapidapi.com/v1/email/verify"
+      },
+      "position": [
+        440,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "id": "gate",
+      "name": "Score >= 70 and not disposable?",
+      "notes": "True branch: safe to send. False branch: suppress and log $json.data.reason.",
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c1",
+              "leftValue": "={{ $json.data.deliverabilityScore }}",
+              "operator": {
+                "operation": "gte",
+                "type": "number"
+              },
+              "rightValue": 70
+            },
+            {
+              "id": "c2",
+              "leftValue": "={{ $json.data.disposable }}",
+              "operator": {
+                "operation": "false",
+                "singleValue": true,
+                "type": "boolean"
+              },
+              "rightValue": false
+            }
+          ],
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          }
+        },
+        "options": {}
+      },
+      "position": [
+        660,
+        0
+      ],
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2
+    }
+  ],
+  "settings": {
+    "executionOrder": "v1"
+  }
+}

@@ -228,6 +228,17 @@ Verified by `scripts/verify-claude-code-rules.sh` (plain-Markdown guard
 against Cursor/Windsurf syntax leaking in, live `/openapi.json` paths,
 gotcha strings, one live smoke call per product).
 
+## RapidAPI developer kits
+
+[`rapidapi/`](rapidapi/) has copy-paste kits for the RapidAPI listings —
+[Web Markdown](https://rapidapi.com/omnilertlab/api/omnilertlab-web-markdown?utm_source=github&utm_medium=distribution&utm_campaign=rapidapi-web-markdown)
+(`omnilertlab-web-markdown.p.rapidapi.com`) and
+[Domain Trust](https://rapidapi.com/omnilertlab/api/omnilertlab-domain-trust?utm_source=github&utm_medium=distribution&utm_campaign=rapidapi-domain-trust)
+(`omnilertlab-domain-trust.p.rapidapi.com`): a RAG ingestion guide, a pre-send email gate, runnable
+TypeScript/Python examples, and importable n8n workflows. Auth is
+`X-RapidAPI-Key` + `X-RapidAPI-Host`; the BASIC free tier is
+25 requests/day (1,000/month).
+
 ## Pricing
 
 Free tier on every product: **25 requests/day per IP, no key, no card.**

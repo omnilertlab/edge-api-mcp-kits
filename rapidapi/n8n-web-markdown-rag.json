@@ -1,0 +1,127 @@
+{
+  "connections": {
+    "GET /v1/markdown": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Chunk by heading",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "Set URL",
+            "type": "main"
+          }
+        ]
+      ]
+    },
+    "Set URL": {
+      "main": [
+        [
+          {
+            "index": 0,
+            "node": "GET /v1/markdown",
+            "type": "main"
+          }
+        ]
+      ]
+    }
+  },
+  "name": "Web Markdown to RAG chunks (OmniLertLab RapidAPI)",
+  "nodes": [
+    {
+      "id": "trigger",
+      "name": "Manual Trigger",
+      "parameters": {},
+      "position": [
+        0,
+        0
+      ],
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1
+    },
+    {
+      "id": "set-url",
+      "name": "Set URL",
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "url",
+              "type": "string",
+              "value": "https://example.com"
+            }
+          ]
+        }
+      },
+      "position": [
+        220,
+        0
+      ],
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4
+    },
+    {
+      "id": "fetch-markdown",
+      "name": "GET /v1/markdown",
+      "notes": "Subscribe at https://rapidapi.com/omnilertlab/api/omnilertlab-web-markdown?utm_source=github&utm_medium=distribution&utm_campaign=rapidapi-web-markdown-rag (BASIC free tier: 25 requests/day) and set RAPIDAPI_KEY in the n8n environment. Never hard-code the key.",
+      "parameters": {
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-RapidAPI-Key",
+              "value": "={{ $env.RAPIDAPI_KEY }}"
+            },
+            {
+              "name": "X-RapidAPI-Host",
+              "value": "omnilertlab-web-markdown.p.rapidapi.com"
+            }
+          ]
+        },
+        "options": {},
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "url",
+              "value": "={{ $json.url }}"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "sendQuery": true,
+        "url": "https://omnilertlab-web-markdown.p.rapidapi.com/v1/markdown"
+      },
+      "position": [
+        440,
+        0
+      ],
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2
+    },
+    {
+      "id": "chunk",
+      "name": "Chunk by heading",
+      "notes": "Feed each item into your embedding/vector-store node next.",
+      "parameters": {
+        "jsCode": "const d = $json.data;\nconst sections = d.markdown.split(/(?=^#{1,3}\\s)/m).filter(Boolean);\nconst chunks = [];\nlet current = '';\nfor (const s of sections) {\n  if (current.length + s.length > 4000 && current) { chunks.push(current); current = s; }\n  else current += s;\n}\nif (current) chunks.push(current);\nreturn chunks.map((text, i) => ({ json: { source: d.canonical, title: d.title, chunk: i, text } }));"
+      },
+      "position": [
+        660,
+        0
+      ],
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2
+    }
+  ],
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
