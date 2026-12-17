@@ -19,6 +19,29 @@ All three run on Cloudflare Workers (Free Plan) and are free to try:
 | Domain Trust API — email & domain deliverability | https://omnilert-domain-trust-api.yazduniaca.workers.dev | https://omnilert-domain-trust-api.yazduniaca.workers.dev/mcp |
 | Web Markdown API — webpage-to-Markdown & AI-readiness | https://omnilert-web-markdown-api.yazduniaca.workers.dev | https://omnilert-web-markdown-api.yazduniaca.workers.dev/mcp |
 
+## Articles & RapidAPI developer kits
+
+New here? Start with the two published walkthroughs, then grab the
+copy-paste developer kits:
+
+- 📝 **[Auditing Shopify and WooCommerce Purchase Flows for EAA / BFSG
+  Anlage 3](articles/auditing-shopify-woocommerce-purchase-flows-eaa-bfsg-anlage-3.md)**
+  — why the purchase flow (product page → cart → checkout → confirmation),
+  not just the homepage, is where an accessibility barrier costs a
+  transaction under the EAA and Germany's BFSG.
+- 📝 **[RAG Ingestion and Pre-Send Email Checks on RapidAPI: Two Small
+  APIs, One Pipeline Pattern](articles/rag-ingestion-and-pre-send-email-checks-rapidapi.md)**
+  — feed a RAG pipeline clean Markdown with the Web Markdown API and gate
+  outbound email with the Domain Trust API before you send.
+- 🧰 **[RapidAPI developer kits](rapidapi/)** — subscribe-and-call kits
+  for both RapidAPI listings: the
+  [Web Markdown RAG guide](rapidapi/web-markdown-rag-guide.md), the
+  [Domain Trust pre-send gate](rapidapi/domain-trust-guide.md),
+  TypeScript/Python examples in [`rapidapi/examples/`](rapidapi/examples/),
+  and importable n8n workflows
+  ([Web Markdown RAG](rapidapi/n8n-web-markdown-rag.json),
+  [Domain Trust gate](rapidapi/n8n-domain-trust-gate.json)).
+
 ## Quickstart
 
 ```bash
