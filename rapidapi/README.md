@@ -32,16 +32,17 @@ Workers instead with `Authorization: Bearer <api_key>` or
 `X-API-Key: <api_key>`. `X-RapidAPI-Proxy-Secret` is a server-side
 verification header RapidAPI adds when proxying — clients never send it.
 
-## Quotas (RapidAPI Hub, verified 2026-12-16)
+## Quotas (RapidAPI Hub, verified 2026-12-18; verify on listing)
 
 | Plan | Price | Quota |
 |---|---|---|
-| BASIC | $0 | 25 requests/day, 1,000/month |
-| PRO | $12/mo | 1,000 requests/day, 25,000/month |
-| ULTRA | $39/mo | 10,000 requests/day, 250,000/month |
-| MEGA | $89/mo | 50,000 requests/day, 1,500,000/month |
+| BASIC | $0 | 25 requests/day, hard limit |
+| PRO | $12/mo | 10,000 requests/month, hard limit |
+| ULTRA | $39/mo | 50,000 requests/month, hard limit |
+| MEGA | $89/mo | 150,000 requests/month, hard limit |
 
-The BASIC free tier is **25 requests/day** (1,000/month). Exhausting a
+The BASIC free tier is **25 requests/day**, hard limit. All tiers are
+hard limit (no per-request overage shown); verify quotas on the listing. Exhausting a
 tier returns `429`; upgrade or wait for the window to reset.
 
 ## Endpoints
