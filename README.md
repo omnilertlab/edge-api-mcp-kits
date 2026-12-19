@@ -1,4 +1,4 @@
-# Edge API MCP Kits — OmniLertLab
+<div align="center"><img src="assets/logo.svg" alt="Edge API MCP Kits logo" width="120" height="120" /><h1>Edge API MCP Kits</h1><p><strong>MCP configs, n8n / Make templates and SDK quickstarts for OmniLertLab Edge APIs — live on Cloudflare Workers.</strong></p><p><a href="LICENSE"><img src="https://img.shields.io/badge/Licence-MIT-8B5CF6.svg" alt="Licence: MIT" /></a> <a href="https://workers.cloudflare.com/"><img src="https://img.shields.io/badge/Cloudflare-Workers-14B8A6.svg" alt="Cloudflare Workers" /></a> <a href="#pricing"><img src="https://img.shields.io/badge/Free-25_requests%2Fday-0B0D12.svg" alt="Free tier: 25 requests per day" /></a></p><p><a href="https://api.omnilert.tech">api.omnilert.tech</a> · <a href="rapidapi/">RapidAPI kits</a> · <a href="#pricing">Pricing</a> · <a href="SECURITY.md">Security</a></p></div>
 
 ![Compliance API logo](compliance-api/logo.svg) ![Domain Trust API logo](domain-trust-api/logo.svg) ![Web Markdown API logo](web-markdown-api/logo.svg)
 
