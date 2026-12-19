@@ -11,9 +11,9 @@ Listing: https://rapidapi.com/omnilertlab/api/omnilertlab-domain-trust?utm_sourc
 Subscribe on the listing, set `RAPIDAPI_KEY` to your RapidAPI key, and
 call `https://omnilertlab-domain-trust.p.rapidapi.com` with headers `X-RapidAPI-Key: $RAPIDAPI_KEY`
 and `X-RapidAPI-Host: omnilertlab-domain-trust.p.rapidapi.com`.
-RapidAPI quotas: BASIC $0 — 25/day (1,000/month); PRO $12/mo —
-1,000/day (25,000/month); ULTRA $39/mo — 10,000/day (250,000/month);
-MEGA $89/mo — 50,000/day (1,500,000/month).
+RapidAPI quotas (verify on listing): BASIC $0 — 25/day hard limit;
+PRO $12/mo — 10,000/month; ULTRA $39/mo — 50,000/month;
+MEGA $89/mo — 150,000/month. All hard limit (no per-request overage shown).
 
 ## TypeScript
 

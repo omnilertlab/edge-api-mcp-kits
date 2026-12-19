@@ -260,7 +260,7 @@ gotcha strings, one live smoke call per product).
 (`omnilertlab-domain-trust.p.rapidapi.com`): a RAG ingestion guide, a pre-send email gate, runnable
 TypeScript/Python examples, and importable n8n workflows. Auth is
 `X-RapidAPI-Key` + `X-RapidAPI-Host`; the BASIC free tier is
-25 requests/day (1,000/month).
+25 requests/day, hard limit (verify quotas on the listing).
 
 ## Pricing
 
